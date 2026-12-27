@@ -69,78 +69,2136 @@ input{width:100%;padding:10px;border-radius:10px;border:1px solid #2c3749;backgr
   </div>
 </div>
 </div>
+
 <script>
 const SUPABASE_URL = "https://tyqvlowsckqyhmbuvbdmh.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5ybeXh8sE5qSbeH98s5bTg_8I2y3";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-const ROLES=["审判官","情报员","守密人","影子"];
-const MISSIONS=[2,3,2,3,3];
-let me={id:localStorage.getItem("fp_id")||crypto.randomUUID(),name:"",room:""};
-localStorage.setItem("fp_id",me.id);
-const $=id=>document.getElementById(id);
+
+const ROLES = ["审判官","情报员","守密人","影子"];
+const MISSIONS = [2,3,2,3,3];
+
+let me = {
+  id: localStorage.getItem("fp_id") || crypto.randomUUID(),
+  name: "",
+  room: ""
+};
+localStorage.setItem("fp_id", me.id);
+
+const $ = id => document.getElementById(id);
 
 async function createRoom(){
-  const n=$("name").value.trim(); if(!n)return alert("填昵称");
-  const c=Math.random().toString(36).slice(2,6).toUpperCase();
-  me.name=n; me.room=c;
-  await sb.from("rooms").insert({id:c,state:{started:false,round:1,success:0,fail:0,leader:0,log:[]}});
-  await join();
+  const n = $("name").value.trim();
+  if(!n) return alert("先填昵称");
+  const c = Math.random().toString(36).slice(2,6).toUpperCase();
+  me.name = n;
+  me.room = c;
+
+  const { error } = await sb.from("rooms").insert({
+    id: c,
+    state: { started:false, round:1, success:0, fail:0, leader:0, log:[] }
+  });
+  if(error) return alert("创建房间失败："+error.message);
+
+  await joinRoomInternal();
 }
+
 async function joinRoom(){
-  const n=$("name").value.trim();
-  const c=($("code").value.trim()||new URLSearchParams(location.search).get("room")||"").toUpperCase();
-  if(!n||!c)return alert("填昵称和房间号");
-  me.name=n; me.room=c; await join();
+  const n = $("name").value.trim();
+  const c = ($("code").value.trim() || new URLSearchParams(location.search).get("room") || "").toUpperCase();
+  if(!n) return alert("先填昵称");
+  if(!c) return alert("填房间号");
+
+  me.name = n;
+  me.room = c;
+
+  const { data:room } = await sb.from("rooms").select("*").eq("id", c);
+  if(!room || room.length===0) return alert("房间不存在");
+
+  await joinRoomInternal();
 }
-async function join(){
-  const {data:exists}=await sb.from("players").select("*").eq("id",me.id);
-  if(!exists||exists.length===0){
-    await sb.from("players").insert({id:me.id,room_id:me.room,name:me.name});
-  }else{
-    await sb.from("players").update({name:me.name,room_id:me.room}).eq("id",me.id);
+
+async function joinRoomInternal(){
+  const { data:existing } = await sb.from("players").select("*").eq("id", me.id);
+
+  if(!existing || existing.length===0){
+    const { error } = await sb.from("players").insert({
+      id: me.id,
+      room_id: me.room,
+      name: me.name
+    });
+    if(error) return alert("加入失败："+error.message);
+  } else {
+    await sb.from("players").update({
+      name: me.name,
+      room_id: me.room
+    }).eq("id", me.id);
   }
-  $("lobby").classList.add("hidden"); $("room").classList.remove("hidden");
-  $("codeShow").textContent=me.room;
-  $("share").textContent="链接："+location.origin+location.pathname+"?room="+me.room;
+
+  $("lobby").classList.add("hidden");
+  $("room").classList.remove("hidden");
+  $("codeShow").textContent = me.room;
+  $("share").textContent = "链接：" + location.origin + location.pathname + "?room=" + me.room;
+
   sb.channel("r-"+me.room)
-    .on("postgres_changes",{event:"*",schema:"public",table:"players",filter:`room_id=eq.${me.room}`},refresh)
-    .on("postgres_changes",{event:"*",schema:"public",table:"rooms",filter:`id=eq.${me.room}`},refresh)
+    .on("postgres_changes",{event:"*",schema:"public",table:"players",filter:`room_id=eq.${me.room}`}, refresh)
+    .on("postgres_changes",{event:"*",schema:"public",table:"rooms",filter:`id=eq.${me.room}`}, refresh)
     .subscribe();
+
   refresh();
 }
+
 async function refresh(){
-  const {data:ps}=await sb.from("players").select("*").eq("room_id",me.room).order("created_at");
-  const {data:rs}=await sb.from("rooms").select("*").eq("id",me.room);
-  const r=rs&&rs[0]; if(!ps||!r)return;
-  $("count").textContent=ps.length+"/4";
-  $("players").innerHTML=ps.map(p=>`<div class="player"><span>${p.name}${p.id===me.id?"（你）":""}</span><span class="badge gray">${p.role||"待分配"}</span></div>`).join("");
-  $("startBtn").disabled=ps.length!==4||r.state.started;
+  const { data:ps, error:pe } = await sb.from("players")
+    .select("*")
+    .eq("room_id", me.room)
+    .order("created_at");
+
+  const { data:rs, error:re } = await sb.from("rooms")
+    .select("*")
+    .eq("id", me.room);
+
+  if(pe) return alert("读取玩家失败："+pe.message);
+  if(re) return alert("读取房间失败："+re.message);
+
+  const r = rs && rs[0];
+  if(!ps || !r) return;
+
+  $("count").textContent = ps.length + "/4";
+
+  $("players").innerHTML = ps.map(p =>
+    `<div class="player"><span>${p.name}${p.id===me.id?"（你）":""}</span><span class="badge gray">${p.role||"待分配"}</span></div>`
+  ).join("");
+
+  $("startBtn").disabled = ps.length !== 4 || r.state.started;
+
   if(r.state.started){
-    $("idCard").classList.remove("hidden"); $("game").classList.remove("hidden");
-    const mine=ps.find(p=>p.id===me.id);
+    $("idCard").classList.remove("hidden");
+    $("game").classList.remove("hidden");
+
+    const mine = ps.find(p => p.id === me.id);
     if(mine){
-      $("myRole").textContent=mine.role;
-      $("myFaction").innerHTML=mine.faction==="bad"?'<span class="badge red">叛徒</span>':'<span class="badge green">忠诚者</span>';
-      $("mySkill").textContent=skillText(mine.role);
+      $("myRole").textContent = mine.role;
+      $("myFaction").innerHTML = mine.faction === "bad"
+        ? '<span class="badge red">叛徒</span>'
+        : '<span class="badge green">忠诚者</span>';
+      $("mySkill").textContent = skillText(mine.role);
     }
-    renderGame(ps,r.state);
+
+    renderGame(ps, r.state);
   }
 }
-function skillText(x){return {"审判官":"每局一次：指定一人回答一个是非问题，对方必须回答但可撒谎。","情报员":"每局一次：秘密查看一人上一轮真实投票。","守密人":"每局一次：封存一轮任务结果，下一轮讨论后公布。","影子":"每局一次：投票时可隐藏自己的个人投票，只显示总票数。"}[x]||""}
+
+function skillText(x){
+  return {
+    "审判官":"每局一次：指定一人回答一个是非问题，对方必须回答但可撒谎。",
+    "情报员":"每局一次：秘密查看一人上一轮真实投票。",
+    "守密人":"每局一次：封存一轮任务结果，下一轮讨论后公布。",
+    "影子":"每局一次：投票时可隐藏自己的个人投票，只显示总票数。"
+  }[x] || "";
+}
+
 async function start(){
-  const {data:ps}=await sb.from("players").select("*").eq("room_id",me.room);
-  if(ps.length!==4)return;
-  const sh=[...ps].sort(()=>Math.random()-.5); const bad=Math.floor(Math.random()*4);
-  for(let i=0;i<4;i++)await sb.from("players").update({role:ROLES[i],faction:i===bad?"bad":"good"}).eq("id",sh[i].id);
-  await sb.from("rooms").update({state:{started:true,round:1,success:0,fail:0,leader:0,log:["开始"]}}).eq("id",me.room);
+  const { data:ps } = await sb.from("players").select("*").eq("room_id", me.room);
+  if(!ps || ps.length !== 4) return alert("必须正好4人");
+
+  const sh = [...ps].sort(()=>Math.random()-.5);
+  const bad = Math.floor(Math.random()*4);
+
+  for(let i=0;i<4;i++){
+    await sb.from("players").update({
+      role: ROLES[i],
+      faction: i===bad ? "bad" : "good"
+    }).eq("id", sh[i].id);
+  }
+
+  await sb.from("rooms").update({
+    state: { started:true, round:1, success:0, fail:0, leader:0, log:["游戏开始"] }
+  }).eq("id", me.room);
 }
-function renderGame(ps,s){
-  const m=MISSIONS[s.round-1]||2;
-  $("round").textContent=`第${s.round}轮 · 需${m}人`;
-  $("leader").textContent="队长："+(ps[s.leader%4]||{}).name;
-  $("score").textContent=`成功 ${s.success}/3 · 失败 ${s.fail}/2`;
-  $("glog").textContent=(s.log||[]).slice(-6).join("\n");
+
+function renderGame(ps, s){
+  const m = MISSIONS[s.round-1] || 2;
+  $("round").textContent = `第${s.round}轮 · 需${m}人`;
+  $("leader").textContent = "队长：" + (ps[s.leader%4]||{}).name;
+  $("score").textContent = `成功 ${s.success}/3 · 失败 ${s.fail}/2`;
+  $("glog").textContent = (s.log||[]).slice(-6).join("\n");
 }
+
+// 如果 URL 里带房间号，先自动填入房间号输入框
+(function init(){
+  const c = new URLSearchParams(location.search).get("room");
+  if(c) $("code").value = c.toUpperCase();
+})();
 </script>
 </body>
 </html>
+# 跨年活动建议
+
+- conversation_id: `6b30bf0e-5554-83e8-a4e1-f7e8b36600f2`
+- create_time: 1798356750.986501
+- update_time: 1798391796.39087
+- exported_at: 2026-12-27T17:19:03.795Z
+
+## 深度思考
+
+- Поиск в интернете…
+- Поиск по запросу «Avalon board game official rules minimum player count four players variants»
+- Поиск на 10 сайтах
+
+## 用户
+
+我们有intj，entj，isfj，intp，四个人，我们四个准备一起跨年，给我们一些建议好吗，从下午的一点到跨年，
+
+## ChatGPT
+
+你们这个组合好有意思！！😂
+
+**INTJ + ENTJ + ISFJ + INTP**，四个人一起跨年，我建议不要安排成普通的吃饭、逛街、看电影。你们可以把这一天设计成一场有主题、有游戏、有仪式感，又有一点点疯狂的「四人跨年特别企划」。
+
+我觉得你们适合：**前半天有趣、下午有活动、晚上有深度交流，最后一起迎接新年。**
+
+# 🎆 四人跨年计划：从下午1点到凌晨0点
+
+<AsyncImageGroup query={["aesthetic friends new year eve cozy party dinner table fairy lights","four friends playing board games cozy apartment night","friends rooftop city night new year celebration","aesthetic new year countdown sparklers celebration"]} aspectRatio="5:4" layout="bento-four"/>
+
+## 13:00–14:00｜集合 + 跨年开场
+
+主题：今天不做普通的自己。
+
+- 四个人集合，买好零食、饮料。
+- 每个人给今天取一个代号。
+- 每个人写下一个今年最难忘的瞬间。
+- 拍一张四人合照，作为今天的第一张照片。
+
+可以给四个人分配任务：
+
+| MBTI | 今日任务 |
+|---|---|
+| INTJ | 制定今日隐藏任务、规划流程 |
+| ENTJ | 担任活动主持人、控制节奏 |
+| ISFJ | 负责氛围、食物和照顾大家 |
+| INTP | 设计奇怪的问题和脑洞游戏 |
+
+当然，随时可以交换任务，不用被MBTI限制。
+
+## 14:00–16:00｜四人游戏挑战赛
+
+<AsyncImageGroup query={["friends playing funny party card games table","friends playing escape room puzzle together","friends playing board games at home","four friends laughing playing party games"]} aspectRatio="5:4"/>
+
+我推荐玩这几个：
+
+**游戏1：谁最有可能？**
+
+轮流提问，大家同时指向一个人。
+
+例如：
+- 谁最有可能突然辞职去环游世界？
+- 谁最有可能成为亿万富翁？
+- 谁最有可能偷偷计划一场完美的复仇？
+- 谁最有可能三天不回消息？
+- 谁最有可能在未来十年突然改变人生？
+- 谁最有可能表面冷静，内心已经想了100种可能？
+
+**游戏2：MBTI辩论赛**
+
+给你们一个题目，分成两组辩论。
+
+例如：
+- 爱情和事业哪个更重要？
+- 人到底能不能真正改变？
+- 如果可以预知未来，你愿意知道吗？
+- 友情中应该不应该无条件包容？
+
+INTJ和ENTJ可能会很有意思，INTP可能突然提出一个让所有人沉默的观点，ISFJ则可能把话题拉回现实。😂
+
+**游戏3：秘密任务**
+
+每个人抽取一个秘密任务，不能让其他人发现。
+
+例如：
+- 让某个人主动夸奖你。
+- 在聊天中自然地说出三个指定词语。
+- 让大家一起拍一张奇怪的照片。
+- 让某个人讲出一个童年秘密。
+
+## 16:00–18:00｜出去玩，制造一点新鲜感
+
+<AsyncImageGroup query={["four friends bowling alley fun night","friends arcade games neon lights","four friends pottery painting workshop","friends taking photobooth pictures"]} aspectRatio="5:4"/>
+
+这里可以选一个：
+
+- 🎳 保龄球：适合竞争型组合。
+- 🎮 游戏厅：玩赛车、抓娃娃、跳舞机。
+- 📸 拍大头贴：留下四个人的跨年纪念。
+- 🎨 DIY手工：陶艺、画画、做香薰。
+- 🔐 密室逃脱：看看四个人合作时到底有多混乱。
+
+我的建议是玩密室逃脱，尤其是推理类或者微恐怖类，四种性格碰到一起应该很有节目效果。
+
+## 18:00–20:00｜跨年晚餐
+
+<AsyncImage query="cozy elegant new year dinner party table four friends candles warm fairy lights food" aspectRatio="16:9"/>
+
+可以选择火锅、烧烤、日料，或者一起做饭。
+
+但我建议增加一个环节：
+
+**每个人必须回答三个问题：**
+
+1. 今年你最骄傲的一件事是什么？
+2. 今年你最遗憾的一件事是什么？
+3. 如果可以重新过一次今年，你会改变什么？
+
+不允许敷衍，必须认真回答。
+
+## 20:00–21:30｜MBTI深度聊天局
+
+这是我觉得你们四个人最值得玩的环节。
+
+<AsyncImage query="four friends cozy night conversation sitting around table warm ambient lighting aesthetic" aspectRatio="16:9"/>
+
+每个人轮流抽题，其他三个人也可以发表看法。
+
+我给你们准备一些稍微有深度的问题：
+
+**关于自己**
+- 你觉得自己最大的缺点是什么？
+- 你最害怕别人看穿你哪一面？
+- 你认为自己是一个容易被理解的人吗？
+- 你有没有一个从来没告诉过别人的梦想？
+
+**关于友情**
+- 你觉得我们四个人谁最了解你？
+- 你觉得四个人中谁和你的思维方式最不一样？
+- 如果未来我们四个人分散到不同国家，你觉得谁最可能主动维持联系？
+- 你觉得我们四个人最互补的地方是什么？
+
+**关于人生**
+- 如果不用考虑钱，你最想过什么生活？
+- 你愿意用十年的寿命交换一个愿望吗？
+- 你觉得人生应该追求稳定还是体验？
+- 你希望五年后的自己变成什么样？
+
+## 21:30–23:00｜疯狂环节：四人挑战之夜
+
+<AsyncImageGroup query={["friends karaoke singing together party colorful lights","friends playing just dance video game party","friends funny photo challenge indoor party","friends blind taste test snacks party"]} aspectRatio="5:4"/>
+
+不要一直聊天！这个时间应该活跃起来。
+
+推荐挑战：
+
+- 蒙眼猜零食。
+- 模仿其他三个人的说话方式。
+- 四个人一起拍一段短视频。
+- 每个人用一分钟推销一个最离谱的产品。
+- 真心话大冒险。
+- 每个人给另外三个人写一句评价，然后公开。
+
+## 23:00–23:50｜新年仪式感
+
+<AsyncImage query="new year journaling handwritten letters four friends candles aesthetic midnight celebration" aspectRatio="16:9"/>
+
+这个环节可以安静一点。
+
+每个人写两封信：
+
+**第一封：写给2026年的自己**
+
+- 今年我经历了什么？
+- 我想感谢自己什么？
+- 我想放下什么？
+
+**第二封：写给2027年的自己**
+
+- 明年我最想完成什么？
+- 我想成为怎样的人？
+- 我希望一年后的自己记住什么？
+
+四个人可以互相写一句祝福，然后一起收起来，明年跨年再打开。
+
+## 23:50–00:00｜十分钟倒计时！
+
+<AsyncImage query="four friends celebrating new year midnight fireworks city skyline champagne sparklers night" aspectRatio="16:9"/>
+
+- 23:50：准备饮料、零食、拍摄设备。
+- 23:55：四个人轮流说一句新年愿望。
+- 23:58：开始拍视频。
+- 23:59：一起倒数。
+- 00:00：拥抱、合照、祝福！
+
+---
+
+# 🧩 额外送你们：四人专属MBTI小游戏
+
+我还想给你们一个特别适合四个人的环节：
+
+**「如果我们四个人被困在一座荒岛上」**
+
+每个人必须选择自己的角色：
+
+- INTJ：负责制定逃生计划？
+- ENTJ：负责领导团队？
+- ISFJ：负责资源分配和照顾大家？
+- INTP：负责研究如何离开荒岛？
+
+然后增加几个条件：
+
+1. 只能带三件物品。
+2. 必须选一个人担任队长。
+3. 其中一个人其实隐藏了一个秘密。
+4. 你们只有24小时可以逃离。
+
+看看最后会不会因为意见不合而吵起来哈哈哈哈。
+
+---
+
+# 我想再帮你们把计划升级一下
+
+我想先确认一个重要问题：
+
+**你们四个人准备在哪里跨年？**
+
+{@body const [place,setPlace] = DIL.useState("在家 / Airbnb / 民宿")}
+{@body const [vibe,setVibe] = DIL.useState("好玩、搞笑、热闹，活动多一点")}
+{@body const [budget,setBudget] = DIL.useState("每人 $50–100")}
+{@body const [transport,setTransport] = DIL.useState("有车，可以出去玩")}
+<box border radius="2xl" padding={3} gap={3}>
+  **1. 跨年地点**
+  <radio-group direction="col" value={place} onChange={setPlace}>
+    <radio value="在家 / Airbnb / 民宿">在家 / Airbnb / 民宿</radio>
+    <radio value="酒店">酒店</radio>
+    <radio value="出去玩，城市内跑几个地方">出去玩，城市内跑几个地方</radio>
+    <radio value="还没决定">还没决定</radio>
+  </radio-group>
+  <divider color="subtle"/>
+  **2. 你们想要的氛围**
+  <radio-group direction="col" value={vibe} onChange={setVibe}>
+    <radio value="好玩、搞笑、热闹，活动多一点">好玩、搞笑、热闹，活动多一点</radio>
+    <radio value="高级、有氛围感、拍照好看">高级、有氛围感、拍照好看</radio>
+    <radio value="刺激、冒险、密室、挑战">刺激、冒险、密室、挑战</radio>
+    <radio value="深度聊天、走心、有仪式感">深度聊天、走心、有仪式感</radio>
+    <radio value="以上全部都想要">以上全部都想要</radio>
+  </radio-group>
+  <divider color="subtle"/>
+  **3. 每个人预算**
+  <radio-group direction="col" value={budget} onChange={setBudget}>
+    <radio value="每人 $20–50">$20–50</radio>
+    <radio value="每人 $50–100">$50–100</radio>
+    <radio value="每人 $100–200">$100–200</radio>
+    <radio value="预算不限">预算不限</radio>
+  </radio-group>
+  <divider color="subtle"/>
+  **4. 交通方式**
+  <radio-group direction="col" value={transport} onChange={setTransport}>
+    <radio value="有车，可以出去玩">有车，可以出去玩</radio>
+    <radio value="没有车，主要步行或打车">没有车，主要步行或打车</radio>
+    <radio value="想尽量待在一个地方">想尽量待在一个地方</radio>
+  </radio-group>
+  <button block onClick={()=>GenUI.issueNewTurn("请根据以下条件，为四个人制定12月31日13:00到1月1日00:00的详细跨年计划，包括活动、地点、时间和游戏："+place+"；氛围："+vibe+"；预算："+budget+"；交通："+transport+"。")}>生成我们的专属跨年计划</button>
+</box>
+
+我想让你们这次跨年不只是「四个人一起熬到十二点」，而是过完之后，四个人都会觉得：**今年最后一天真的过得很值得！** ❤️
+
+## 用户
+
+我们就打算在家里，不打算出去
+
+## ChatGPT
+
+那我反而觉得在家跨年更适合你们！哈哈哈。
+
+四个人不用赶场、不用排队，也不用担心外面人太多。可以把家里布置成一个小型跨年派对。
+
+我建议你们走这个路线：
+
+**前半场玩游戏，中间一起做饭，后半场搞抽象、深度聊天，最后温馨跨年。**
+
+# 🏠 INTJ × ENTJ × ISFJ × INTP 居家跨年企划
+
+<AsyncImageGroup query={["cozy new year house party aesthetic fairy lights balloons","home party snacks board games cozy apartment","new year eve home dinner table candles four friends","cozy pajama party living room movie night"]} aspectRatio="5:4" layout="bento-four"/>
+
+## 完整时间安排
+
+<list connector="solid" marker="number" gap={3}>
+  <list-item>
+    **13:00–14:00｜布置跨年派对**
+
+    <AsyncImage query="aesthetic cozy new year living room decorations silver balloons fairy lights" aspectRatio="16:9"/>
+    - 四个人一起布置客厅。
+    - 每个人选一首代表自己今年的歌。
+    - 准备零食、饮料、气球。
+    - 设置一个拍照角落。
+  </list-item>
+  <list-item>
+    **14:00–15:30｜四人心理游戏局**
+
+    <AsyncImage query="friends playing conversation card games at home cozy table" aspectRatio="16:9"/>
+    玩「谁最有可能」「猜猜我在想什么」「你了解我多少」。
+
+    特别推荐：每个人写下其他三个人对自己的第一印象和现在的印象，最后公开。
+  </list-item>
+  <list-item>
+    **15:30–17:00｜搞笑挑战赛**
+
+    <AsyncImage query="friends playing funny party games at home laughing" aspectRatio="16:9"/>
+    挑战内容：
+    - 不能笑挑战。
+    - 蒙眼猜食物。
+    - 模仿其他三个人。
+    - 一分钟即兴演讲。
+    - 用最严肃的语气说最荒谬的话。
+  </list-item>
+  <list-item>
+    **17:00–19:00｜四人一起做晚餐**
+
+    <AsyncImage query="four friends cooking hot pot together at home cozy dinner" aspectRatio="16:9"/>
+    我推荐火锅！
+
+    不需要太复杂，每个人负责一部分：
+    - INTJ：菜单和食材规划。
+    - ENTJ：统筹厨房进度。
+    - ISFJ：准备食材和调味。
+    - INTP：负责研究奇怪的新蘸料。
+
+    最后一起吃饭。
+  </list-item>
+  <list-item>
+    **19:00–20:30｜电影 / KTV时间**
+
+    <AsyncImage query="cozy home karaoke party friends colorful lights microphone" aspectRatio="16:9"/>
+    可以唱歌、看喜剧、玩 Just Dance，或者放一些大家共同喜欢的电影。
+
+    不要全程坐着聊天，要有一点活动量。
+  </list-item>
+  <list-item>
+    **20:30–22:00｜深夜真心话局**
+
+    <AsyncImage query="four friends sitting around coffee table warm dim light deep conversation cozy home" aspectRatio="16:9"/>
+    这里准备一些有意思的问题：
+    - 你觉得自己最难改变的性格是什么？
+    - 你有没有羡慕过我们其中一个人？
+    - 你认为自己最不被理解的地方是什么？
+    - 如果我们四个人十年后再聚会，你希望是什么样子？
+    - 你觉得我们四个人谁最容易隐藏真实情绪？
+  </list-item>
+  <list-item>
+    **22:00–23:00｜四人狼人杀 / 密室推理**
+
+    <AsyncImage query="mystery board game cards detective puzzle table moody cozy lighting" aspectRatio="16:9"/>
+    可以玩：
+    - 阿瓦隆
+    - 谁是卧底
+    - 海龟汤
+    - 犯罪推理桌游
+    - 真心话大冒险
+
+    四个人玩海龟汤尤其方便，可以轮流当主持人。
+  </list-item>
+  <list-item>
+    **23:00–23:50｜新年愿望和交换礼物**
+
+    <AsyncImage query="four handwritten letters envelopes candles cozy new year aesthetic table" aspectRatio="16:9"/>
+    每个人写：
+    - 给2026年的自己一句话。
+    - 给2027年的自己一个目标。
+    - 给另外三个人各写一句评价或祝福。
+
+    可以提前准备四份小礼物，随机抽取。
+  </list-item>
+  <list-item>
+    **23:50–00:00｜正式跨年**
+
+    <AsyncImage query="friends home new year countdown sparklers confetti cozy celebration" aspectRatio="16:9"/>
+    准备好音乐、饮料和手机录像。
+
+    最后十秒一起倒数，拍一段四个人的新年视频！
+  </list-item>
+</list>
+
+---
+
+# 🎲 我额外推荐你们玩的5个游戏
+
+这几个比普通桌游更适合四个人，而且很容易玩出节目效果。
+
+<box gap={3}>
+  <row align=start gap={3}>
+    <AsyncImage query="four friends anonymous question slips bowl party game" aspectRatio="1:1" maxWidth="108px"/>
+    <box flex="1" gap={1}>
+      **1. 匿名审判大会**
+
+      每个人匿名写下一个对其他人的观察，抽出来让大家猜是谁写的。
+      <badge color="success">推荐</badge>
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align=start gap={3}>
+    <AsyncImage query="friends playing blindfold taste test snacks" aspectRatio="1:1" maxWidth="108px"/>
+    <box flex="1" gap={1}>
+      **2. 盲盒味觉挑战**
+
+      蒙眼吃东西，猜食物是什么。可以加入奇怪但安全的食物组合。
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align=start gap={3}>
+    <AsyncImage query="friends writing funny predictions on paper party" aspectRatio="1:1" maxWidth="108px"/>
+    <box flex="1" gap={1}>
+      **3. 未来预言局**
+
+      每个人预测另外三个人2027年会发生什么，明年跨年验证。
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align=start gap={3}>
+    <AsyncImage query="friends playing mafia social deduction card game" aspectRatio="1:1" maxWidth="108px"/>
+    <box flex="1" gap={1}>
+      **4. 人格互换挑战**
+
+      每个人模仿另外一个人的思维方式和说话方式，其他人猜是谁。
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align=start gap={3}>
+    <AsyncImage query="friends funny karaoke singing at home microphones" aspectRatio="1:1" maxWidth="108px"/>
+    <box flex="1" gap={1}>
+      **5. 歌曲审判大会**
+
+      每个人选一首歌代表另外三个人，并解释为什么。
+    </box>
+  </row>
+</box>
+
+# ❤️ 最后，我有一个特别建议
+
+你们四个人可以做一个叫「四人档案馆」的东西。
+
+每个人回答同样的五个问题：
+
+1. 你第一次认识另外三个人时，分别是什么印象？
+2. 现在你对他们的印象发生了什么变化？
+3. 今年你最开心的一次集体回忆是什么？
+4. 你希望我们四个人未来一起完成什么事？
+5. 如果这是我们最后一次一起跨年，你最想说什么？
+
+把答案保存下来，明年再看。
+
+---
+
+**我还想问你一个问题：**
+
+你们四个人的关系更接近哪一种？
+
+{@body const [relationship,setRelationship] = DIL.useState("非常熟，什么都能聊，彼此没有什么顾忌")}
+{@body const [energy,setEnergy] = DIL.useState("喜欢搞笑、互相吐槽、整活")}
+<box border radius="2xl" padding={3} gap={3}>
+  **你们平时的关系？**
+  <radio-group direction="col" value={relationship} onChange={setRelationship}>
+    <radio value="非常熟，什么都能聊，彼此没有什么顾忌">非常熟，什么都能聊，彼此没有什么顾忌</radio>
+    <radio value="熟悉但有些话题还不太会聊">熟悉但有些话题还不太会聊</radio>
+    <radio value="有点慢热，四个人性格差异很大">有点慢热，四个人性格差异很大</radio>
+    <radio value="刚好四个人凑在一起，想增进感情">刚好四个人凑在一起，想增进感情</radio>
+  </radio-group>
+  **你们更喜欢哪种活动？**
+  <radio-group direction="col" value={energy} onChange={setEnergy}>
+    <radio value="喜欢搞笑、互相吐槽、整活">搞笑、互相吐槽、整活</radio>
+    <radio value="喜欢烧脑、推理、辩论">烧脑、推理、辩论</radio>
+    <radio value="喜欢深度聊天、探索心理">深度聊天、探索心理</radio>
+    <radio value="喜欢竞争、挑战、输赢">竞争、挑战、输赢</radio>
+    <radio value="以上都喜欢">以上都喜欢</radio>
+  </radio-group>
+  <button block onClick={()=>GenUI.issueNewTurn("我们四个人的关系是："+relationship+"。活动偏好："+energy+"。请据此设计更有趣、更具体的居家跨年活动和四人专属游戏。")}>提交，定制四人游戏局</button>
+</box>
+
+我想给你们设计一些真正能玩起来的东西，而不是四个人坐在客厅里互相问「接下来干什么」😂
+
+## 用户
+
+我想把我们微信群里的聊天记录给你看，不想挨个截屏，有什么办法能转文件给你吗
+
+## ChatGPT
+
+当然可以！而且我更推荐你直接把微信群聊天记录导出成文件发给我，不用一张张截图。
+
+我可以帮你分析你们四个人的聊天记录，了解你们真实的相处模式，而不只是根据 MBTI 猜测。
+
+## 方法一：电脑微信导出聊天记录（推荐）
+
+如果你有电脑，这是比较方便的方式。
+
+1. 打开电脑微信。
+2. 找到你们四个人的微信群。
+3. 在聊天记录管理或迁移相关功能中查找导出选项（不同版本可能有所不同）。
+4. 如果能导出为文件，优先选择 TXT 或 HTML。
+5. 把文件上传到这里。
+
+## 方法二：手机微信迁移到电脑
+
+如果你主要用手机：
+
+1. 打开微信。
+2. 进入「我」→「设置」→「通用」→「聊天记录迁移与备份」。
+3. 选择迁移或备份到电脑。
+4. 按提示操作。
+
+注意：迁移到电脑不一定等于导出成可直接上传的文件，可能还需要借助电脑端整理。
+
+## 可以直接发给我的文件格式
+
+<box border radius="lg" padding={3} gap={2}>
+  <row align="center">
+    <icon name="file-text" color="#3B82F6" size="xl"/>
+    **TXT** <badge color="success">最推荐</badge>
+  </row>
+  <divider color="subtle"/>
+  <row align="center">
+    <icon name="file-code" color="#D97706" size="xl"/>
+    **HTML**
+  </row>
+  <divider color="subtle"/>
+  <row align="center">
+    <icon name="file-zip" color="#D97706" size="xl"/>
+    **ZIP**（里面包含可读取的聊天文件）
+  </row>
+  <divider color="subtle"/>
+  <row align="center">
+    <icon name="file-ms-word" color="#2563EB" size="xl"/>
+    **DOCX**
+  </row>
+</box>
+
+## 拿到聊天记录后，我可以帮你们做什么？
+
+我想做一个比较有意思的分析：
+
+1. **四人性格分析**：从真实聊天行为分析你们，而不是单纯套 MBTI。
+2. **四人关系分析**：谁和谁最有默契，谁经常活跃气氛，谁是团队里的调节者。
+3. **聊天风格分析**：谁最爱吐槽、谁最理性、谁最容易接住别人的话。
+4. **隐藏互动模式**：有没有固定的小团体、谁经常主动发起话题、谁容易被忽略。
+5. **专属跨年活动设计**：根据你们真正的笑点、兴趣和相处模式，设计只有你们四个人才会觉得好玩的游戏。
+
+**一个小提醒：** 上传前最好把大家不愿公开的隐私、手机号、地址等信息处理掉，也可以先征得群友同意。
+
+你可以先告诉我：**你现在用的是 iPhone 还是 Android？电脑上有没有登录微信？**
+
+我可以一步一步教你导出，不用你挨个截图。
+
+## 用户
+
+四人阿瓦隆怎么玩
+
+## 深度思考
+
+Поиск выполнен на 10 сайтах
+
+## ChatGPT
+
+哈哈哈，四个人玩阿瓦隆其实可以，但要注意：**标准阿瓦隆并不是为四个人设计的，四人局需要用简化规则。**
+
+我推荐你们玩一个「四人迷你阿瓦隆」，保留好人、坏人、身份推理和互相欺骗的乐趣。
+
+而且你们四个人有 INTJ、ENTJ、ISFJ、INTP，正好可以观察一下谁最会隐藏身份 😂
+
+# 🏰 四人迷你阿瓦隆
+
+<AsyncImage query="Avalon board game resistance hidden role cards blue red fantasy medieval table game" aspectRatio="16:9"/>
+
+## 1. 身份分配
+
+四个人随机抽身份：
+
+| 阵营 | 人数 | 目标 |
+|---|---:|---|
+| 蓝方（好人） | 3人 | 成功完成3次任务 |
+| 红方（坏人） | 1人 | 让任务失败2次 |
+
+推荐第一局使用：
+- 3张忠臣
+- 1张莫甘娜（坏人）
+
+坏人知道自己是谁，但好人不知道。
+
+## 2. 游戏流程
+
+每轮分为三个步骤：
+
+**第一步：队长选人**
+
+每轮轮流当队长，队长选择2个人执行任务。
+
+**第二步：所有人投票**
+
+四个人同时投赞成或反对。
+
+- 超过半数赞成：队伍通过。
+- 否则：换下一位队长重新选人。
+
+**第三步：任务执行**
+
+被选中的两个人各自秘密提交：
+- 好人只能出成功。
+- 坏人可以出成功或失败。
+
+只要出现一张失败牌，任务就失败。
+
+## 3. 胜负条件
+
+- 蓝方：累计完成3次任务，获得胜利。
+- 红方：累计让2次任务失败，获得胜利。
+
+注意：这是简化版规则，不是标准阿瓦隆的官方人数配置。
+
+先纠正一个关键点：我刚才给你们的简化版可以玩，但如果想体验真正的阿瓦隆推理和欺骗，四个人最好稍微改一下规则。
+
+**标准版阿瓦隆官方人数是 5–10 人，四人局属于自制变体。** <Cite refs={["turn229362search0","turn229362search25"]}/>
+
+我给你们设计一个更适合四个人、而且有推理空间的版本。
+
+## 方案：四人阿瓦隆·真假阵营版
+
+<badge color="success">适合你们四个人</badge>
+
+**身份分配：**
+
+- 3 个好人
+- 1 个坏人
+
+**胜利条件：**
+- 好人完成 3 次任务获胜。
+- 坏人让 2 次任务失败获胜。
+
+**每轮规则：**
+
+1. 队长选择两个人执行任务。
+2. 四个人一起投票，至少 3 票赞成才通过。
+3. 被选中的两个人秘密出任务牌。
+4. 好人只能出成功，坏人可以出成功或失败。
+5. 出现一张失败牌，任务就失败。
+
+建议进行 5 轮，累计判断胜负。
+
+## 但我更推荐你们这样玩
+
+四个人玩这个版本时，加入一个特殊规则：
+
+**坏人可以连续两轮出成功牌，伪装成好人。**
+
+这样好人不能仅仅通过任务结果判断谁是坏人，还必须分析：
+- 谁一直在推动某个人进入任务队伍？
+- 谁的投票前后矛盾？
+- 谁在故意带偏讨论？
+- 谁的推理看似合理，却总是让坏人获利？
+
+这才是阿瓦隆最有意思的地方。
+
+## 你们四个人可以这样分工体验
+
+不要固定身份，随机抽取：
+
+| 玩家 | 可以尝试的策略 |
+|---|---|
+| INTJ | 记录每轮投票，寻找逻辑漏洞 |
+| ENTJ | 主导讨论，观察谁容易被说服 |
+| ISFJ | 观察大家的反应和关系变化 |
+| INTP | 提出反向假设，挑战所有人的推理 |
+
+这只是游戏策略建议，不代表 MBTI 一定会这样表现。
+
+---
+
+## 我还想给你们一个更好的选择
+
+如果你们真的喜欢烧脑、推理、辩论，我建议四个人也可以玩：
+
+- **海龟汤**：一个人出题，三个人推理。
+- **血染钟楼四人自制版**：加入特殊身份和信息推理。
+- **狼人杀四人变体**：加入特殊角色和隐藏信息。
+
+你们可以先看看 [阿瓦隆官方规则](https://avalon.fun/pdfs/rules.pdf)。
+
+**我想问你们一个问题：**
+
+你们是想要哪一种体验？
+
+{@body const [mode,setMode] = DIL.useState("四个人都参与，必须有一个坏人隐藏身份")}
+{@body const [difficulty,setDifficulty] = DIL.useState("烧脑型，允许撒谎、心理战、反向推理")}
+<box border radius="lg" padding={3} gap={3}>
+  **1. 游戏形式**
+  <radio-group direction="col" value={mode} onChange={setMode}>
+    <radio value="四个人都参与，必须有一个坏人隐藏身份">四个人都参与，有一个坏人隐藏身份</radio>
+    <radio value="一个人做主持人，三个人推理">一个人主持，三个人推理</radio>
+    <radio value="四个人互相欺骗，每个人有秘密身份">四个人都有秘密身份，互相欺骗</radio>
+  </radio-group>
+  **2. 游戏难度**
+  <radio-group direction="col" value={difficulty} onChange={setDifficulty}>
+    <radio value="简单欢乐型">简单欢乐型</radio>
+    <radio value="烧脑型，允许撒谎、心理战、反向推理">烧脑型，心理战、反向推理</radio>
+    <radio value="高难度，规则复杂，玩一小时以上">高难度，玩一小时以上</radio>
+  </radio-group>
+  <button block onClick={()=>GenUI.issueNewTurn("请给我们四个人设计一套完整可玩的隐藏身份推理游戏。形式："+mode+"；难度："+difficulty+"。需要完整身份卡、游戏流程、胜负条件和主持词。")}>设计我们的四人推理游戏</button>
+</box>
+
+## 用户
+
+请给我们四个人设计一套完整可玩的隐藏身份推理游戏。形式：四个人都参与，必须有一个坏人隐藏身份；难度：烧脑型，允许撒谎、心理战、反向推理。需要完整身份卡、游戏流程、胜负条件和主持词。
+
+## 深度思考
+
+Проектируя механику
+Упрощая способности
+Балансируя правила
+Уточняя финальные правила
+Спроектировал механику, упростил способности и уточнил правила
+
+## ChatGPT
+
+我给你们设计一套专门为四个人打造的隐藏身份推理游戏。
+
+这次不做简单的「三好人抓一个坏人」，而是做成一个融合了 **阿瓦隆 + 狼人杀 + 心理博弈 + 逻辑推理** 的原创游戏。
+
+# 🕵️《第四个人：谁在说谎？》
+
+<box gap={2}>
+  <AsyncImage query="dark mysterious medieval secret society four character silhouettes candlelit table fantasy detective board game atmosphere" aspectRatio="16:9" width="100%"/>
+  <row wrap="wrap" gap={2}>
+    <badge color="danger">隐藏身份</badge>
+    <badge color="discovery">心理战</badge>
+    <badge color="warning">允许撒谎</badge>
+    <badge color="success">四人专属</badge>
+  </row>
+  <grid columns={2} gap={2}>
+    <grid-item>
+      <text color="secondary" size="xs">玩家人数</text>
+      **4人**
+    </grid-item>
+    <grid-item>
+      <text color="secondary" size="xs">游戏时间</text>
+      **45–70分钟**
+    </grid-item>
+    <grid-item>
+      <text color="secondary" size="xs">游戏类型</text>
+      **阵营推理**
+    </grid-item>
+    <grid-item>
+      <text color="secondary" size="xs">主持人</text>
+      **不需要**
+    </grid-item>
+  </grid>
+</box>
+
+## 一、故事背景
+
+你们四个人是一个秘密组织的成员。
+
+组织内部收到消息：四个人中有一个人已经被敌方收买。
+
+你们需要在五轮调查中完成组织的机密任务。
+
+但是有一个问题：
+
+**叛徒不仅知道自己是叛徒，还知道如何伪装成最值得信任的人。**
+
+好人需要找到叛徒，叛徒需要让好人互相怀疑。
+
+最有意思的是：游戏结束前，任何人都不能确定自己真的看懂了其他人。
+
+---
+
+## 二、身份卡（共4张）
+
+准备四张纸条，分别写下以下身份，折起来洗匀，每个人抽一张。
+
+<box border radius="lg" gap={0}>
+  <box padding={3} gap={2}>
+    <row align="center" justify="between">
+      **身份 A：审判官**
+      <badge color="info">好人阵营</badge>
+    </row>
+    <AsyncImage query="fantasy medieval female royal investigator silver armor blue cloak portrait" aspectRatio="16:9"/>
+    **你的目标：找出叛徒。**
+
+    特殊能力：每局一次，你可以在公开讨论时要求一名玩家回答一个指定问题。对方必须回答，但可以撒谎。
+
+    你的秘密信息：你不知道任何人的身份。
+  </box>
+  <divider color="subtle"/>
+  <box padding={3} gap={2}>
+    <row align="center" justify="between">
+      **身份 B：情报员**
+      <badge color="info">好人阵营</badge>
+    </row>
+    <AsyncImage query="fantasy medieval spy hooded detective secret agent portrait parchment candlelight" aspectRatio="16:9"/>
+    **你的目标：协助好人找到叛徒。**
+
+    特殊能力：每局一次，可以秘密查看一名玩家上一轮的投票记录。
+
+    你的秘密信息：你不知道任何人的身份。
+  </box>
+  <divider color="subtle"/>
+  <box padding={3} gap={2}>
+    <row align="center" justify="between">
+      **身份 C：守密人**
+      <badge color="info">好人阵营</badge>
+    </row>
+    <AsyncImage query="fantasy medieval wise scholar keeper of secrets blue robes portrait" aspectRatio="16:9"/>
+    **你的目标：保护组织，完成任务。**
+
+    特殊能力：每局一次，你可以让一轮任务结果暂时保密，直到下一轮讨论结束才公布。
+
+    你的秘密信息：你不知道任何人的身份。
+  </box>
+  <divider color="subtle"/>
+  <box padding={3} gap={2}>
+    <row align="center" justify="between">
+      **身份 D：叛徒**
+      <badge color="danger">坏人阵营</badge>
+    </row>
+    <AsyncImage query="dark fantasy medieval masked traitor black cloak mysterious villain portrait red candlelight" aspectRatio="16:9"/>
+    **你的目标：破坏组织的任务，并且不要暴露自己。**
+
+    特殊能力：
+    - 每轮可以选择提交成功或失败。
+    - 每局一次，可以伪造一条关于自己上一轮行动的解释。
+    - 可以撒谎、误导、挑拨其他玩家。
+
+    你的秘密信息：你知道自己是唯一的叛徒，但不知道其他人的具体身份。
+  </box>
+</box>
+
+注意：身份能力都是本游戏的自制规则，不是标准阿瓦隆能力。
+
+## 三、游戏准备
+
+你们需要准备：
+
+- 4张身份卡。
+- 4张「任务成功」纸条。
+- 4张「任务失败」纸条（只有叛徒可以使用）。
+- 4张玩家姓名纸条。
+- 5张记录任务结果的纸。
+- 1支笔。
+
+每个人再准备一枚小纸片作为自己的能力使用标记。
+
+**重要：不需要专门主持人。** 每个人都参与游戏，轮流当队长，按照下面的流程自行执行。
+
+## 四、游戏核心规则
+
+### 1. 游戏一共进行五轮
+
+每轮需要选出两个人执行任务。
+
+队长每轮顺时针轮换。
+
+| 轮次 | 任务人数 | 好人需要的结果 |
+|---|---:|---|
+| 第一轮 | 2人 | 成功 |
+| 第二轮 | 2人 | 成功 |
+| 第三轮 | 2人 | 成功 |
+| 第四轮 | 2人 | 成功 |
+| 第五轮 | 2人 | 成功 |
+
+### 2. 选人和投票
+
+队长提名两个人，可以包括自己。
+
+四个人同时投票：
+
+- 赞成：同意这个队伍执行任务。
+- 反对：不同意。
+
+至少3票赞成，队伍才能通过。
+
+如果没通过，队长顺时针交给下一位重新组队。
+
+**特殊规则：连续4次队伍提案都被否决，叛徒直接获胜。**
+
+### 3. 执行任务
+
+被选中的两个人各自秘密写下：
+
+- 成功
+- 失败
+
+规则：
+- 好人必须写成功。
+- 坏人可以写成功或失败。
+
+两张纸条折好后一起打开。
+
+- 两张成功：本轮任务成功。
+- 一张失败：本轮任务失败。
+
+记录结果，但不要公开谁提交了什么。
+
+### 4. 胜利条件
+
+<grid columns={2} gap={2}>
+  <grid-item>
+    <box border radius="lg" padding={3} gap={2}>
+      <badge color="info">好人获胜</badge>
+      <title size="2xl" color="success" tabularNums>3次</title>
+      累计成功3次任务。
+    </box>
+  </grid-item>
+  <grid-item>
+    <box border radius="lg" padding={3} gap={2}>
+      <badge color="danger">叛徒获胜</badge>
+      <title size="2xl" color="danger" tabularNums>2次</title>
+      累计失败2次任务。
+    </box>
+  </grid-item>
+</grid>
+
+---
+
+## 五、特殊能力如何使用
+
+这里我把前面四张身份卡的能力补充成实际操作规则。
+
+**审判官：强制回答**
+
+每局一次，公开指定一个人，问一个是非题。
+
+对方必须回答「是」或「不是」，但可以撒谎。
+
+**情报员：秘密查验**
+
+每局一次，在某轮任务执行后，可以选择其中一名执行者，私下查看他提交的任务纸条。
+
+具体操作：两名任务执行者分别在纸条背面写自己的名字，折好后交给情报员。情报员可以打开其中一张查看，再重新折好。
+
+注意：被查验者可以之后否认自己的任务结果，但情报员看到的内容是真实的。
+
+**守密人：封存结果**
+
+每局一次，在任务结果公布后，可以宣布封存本轮结果。
+
+所有人暂时不知道本轮是成功还是失败，下一轮任务完成后再公布前一轮结果。
+
+**叛徒：伪造证词**
+
+每局一次，可以在讨论环节宣布：
+
+「我愿意公开解释我上一轮的行动。」
+
+然后可以编造自己的行动理由、任务判断或推理过程。
+
+这项能力不改变实际任务结果，只能制造信息干扰。
+
+---
+
+## 六、最重要的环节：心理战规则
+
+每轮任务结束之后，安排3–5分钟自由讨论。
+
+任何人都可以：
+- 指控别人是叛徒。
+- 为自己辩护。
+- 编造推理。
+- 故意误导。
+- 假装自己掌握了秘密信息。
+- 和别人交换信息。
+
+但有一条规定：
+
+**不允许展示自己的身份卡。**
+
+这样才能保留隐藏身份的乐趣。
+
+## 七、每轮完整流程（照着念就行）
+
+<box border radius="lg" padding={3} gap={3}>
+  <title size="lg">每轮流程卡</title>
+  <list connector="solid" marker="number" gap={3}>
+    <list-item>
+      **队长提名**
+
+      队长说：「这一轮我选择 A 和 B 执行任务。」
+    </list-item>
+    <list-item>
+      **公开辩论（2分钟）**
+
+      四个人讨论为什么选这两个人，有没有人反对。
+    </list-item>
+    <list-item>
+      **同时投票**
+
+      所有人同时亮出赞成或反对。
+    </list-item>
+    <list-item>
+      **执行任务**
+
+      两名执行者各自秘密提交成功或失败纸条。
+    </list-item>
+    <list-item>
+      **公布结果**
+
+      翻开纸条，记录成功或失败。若使用守密人能力，则暂时封存。
+    </list-item>
+    <list-item>
+      **自由讨论（3–5分钟）**
+
+      每个人解释自己的判断，可以质疑、辩护、撒谎。
+    </list-item>
+    <list-item>
+      **进入下一轮**
+
+      队长顺时针轮换，直到一方获胜。
+    </list-item>
+  </list>
+</box>
+
+## 八、游戏专属主持词
+
+虽然没有主持人，但每个阶段可以轮流读下面的话，增加代入感。
+
+<box background="surface-secondary" radius="lg" padding={3} gap={2}>
+  **开局词**
+
+  「欢迎来到秘密组织。你们四个人中，有一个人已经背叛了组织。」
+
+  「你们每个人都拥有自己的秘密身份。不要让任何人看到你的身份卡。」
+
+  「记住，别人说的话不一定是真的，别人表现出来的善意也不一定是真的。」
+
+  「游戏现在开始。」
+  <divider color="subtle"/>
+  **每轮讨论词**
+
+  「现在开始本轮提名。队长需要选出两名成员执行任务。」
+
+  「你们有两分钟时间讨论。请记住，你可以相信任何人，但也可能因此输掉游戏。」
+  <divider color="subtle"/>
+  **任务结束词**
+
+  「任务已经结束。现在公布结果。」
+
+  「成功，还是失败？」
+
+  「请所有人记住这一轮发生的事情，因为之后的每一句话都可能成为证据。」
+  <divider color="subtle"/>
+  **最终揭晓词**
+
+  「游戏结束。现在所有人同时公开自己的身份卡。」
+
+  「叛徒，请解释一下，你是怎么骗过其他三个人的。」
+
+  「好人，请说出你们最后判断叛徒的依据。」
+</box>
+
+## 九、给你们四个人的高阶挑战
+
+我建议第二局开始增加以下规则，让游戏更烧脑。
+
+| 挑战规则 | 玩法 |
+|---|---|
+| 禁止重复辩护 | 同一个人不能连续两轮用相同理由解释自己 |
+| 公开立场 | 每个人必须说出自己最怀疑的人 |
+| 反向推理 | 每个人必须为自己最怀疑的人辩护一次 |
+| 最终指控 | 游戏结束前，每个人写下自己认为的叛徒 |
+
+特别是「反向推理」非常好玩。
+
+例如，你认为 INTJ 是叛徒，但你必须站在 INTJ 的角度，证明他是好人。
+
+这样很容易出现逻辑反转。
+
+## 十、给你们准备一个游戏记录板
+
+你们可以直接照着填写：
+
+{@body const players=["INTJ","ENTJ","ISFJ","INTP"]}
+{@body const [leader,setLeader]=DIL.useState("INTJ")}
+{@body const [round,setRound]=DIL.useState(1)}
+{@body const [success,setSuccess]=DIL.useState(0)}
+{@body const [fail,setFail]=DIL.useState(0)}
+{@body const [history,setHistory]=DIL.useState([])}
+{@body const [team,setTeam]=DIL.useState(["INTJ","ENTJ"])}
+{@body const [result,setResult]=DIL.useState("成功")}
+{@body const nextLeader=players[(players.indexOf(leader)+1)%4]}
+<box border radius="2xl" padding={3} gap={3}>
+  <row align="center" justify="between">
+    **实时任务记录板**
+    <badge color="success">游戏计分器</badge>
+  </row>
+  <grid columns={3} gap={2}>
+    <grid-item>
+      <box background="surface-secondary" radius="lg" padding={2}>
+        <title size="2xl" tabularNums>{round}/5</title>
+        <text color="secondary" size="xs">当前轮次</text>
+      </box>
+    </grid-item>
+    <grid-item>
+      <box background="surface-secondary" radius="lg" padding={2}>
+        <title size="2xl" color="success" tabularNums>{success}</title>
+        <text color="secondary" size="xs">任务成功</text>
+      </box>
+    </grid-item>
+    <grid-item>
+      <box background="surface-secondary" radius="lg" padding={2}>
+        <title size="2xl" color="danger" tabularNums>{fail}</title>
+        <text color="secondary" size="xs">任务失败</text>
+      </box>
+    </grid-item>
+  </grid>
+  **当前队长**
+  <title size="xl">{leader}</title>
+  **选择本轮两名执行者**
+  <box gap={2}>
+    {#each players as p}
+      <checkbox key={p} checked={team.includes(p)} disabled={team.length===2&&!team.includes(p)} onChange={(v)=>setTeam(old=>v?[...old,p]:old.filter(x=>x!==p))} lineThrough={false}>{p}</checkbox>
+    {/each}
+  </box>
+  **记录任务结果**
+  <radio-group value={result} onChange={setResult}>
+    <radio value="成功">任务成功</radio>
+    <radio value="失败">任务失败</radio>
+  </radio-group>
+  <button block disabled={team.length!==2||round>5||success>=3||fail>=2} onClick={()=>{
+    setHistory(old=>[...old,{round,leader,team:[...team],result}]);
+    if(result==="成功")setSuccess(x=>x+1);else setFail(x=>x+1);
+    setLeader(nextLeader);
+    setRound(x=>x+1);
+    setTeam([]);
+  }}>记录本轮结果</button>
+  {#if success>=3}
+    <badge color="success" size="lg">好人阵营获胜！</badge>
+  {:else if fail>=2}
+    <badge color="danger" size="lg">叛徒阵营获胜！</badge>
+  {:else if round>5}
+    <badge>五轮结束，请核对胜负条件</badge>
+  {/if}
+  **历史记录**
+  {#each history as h}
+    <row justify="between" align="center">
+      <text size="sm">第{h.round}轮 · {h.team.join(" + ")}</text>
+      <badge color={h.result==="成功"?"success":"danger"}>{h.result}</badge>
+    </row>
+  {/each}
+  <button block color="secondary" variant="outline" onClick={()=>{setRound(1);setSuccess(0);setFail(0);setHistory([]);setLeader("INTJ");setTeam(["INTJ","ENTJ"]);setResult("成功");}}>重置游戏</button>
+  <caption color="secondary">此记录板只记录公开信息，不会保存或揭示秘密身份。队伍提案被否决的次数需要另外记录；每轮重置。</caption>
+</box>
+
+**最后一个平衡性提醒：** 这套是娱乐用原创变体，不是官方阿瓦隆规则。四人局信息量比较少，第一局建议先不使用特殊能力，熟悉流程后第二局再全部开启。任务结果要由执行者诚实提交，但讨论时可以任意撒谎。
+
+我最期待的场面是：ENTJ 非常自信地指控一个人，INTJ 拿出完整逻辑反驳，INTP 突然提出一个完全相反的假设，而 ISFJ 在旁边发现大家的说法都有漏洞。哈哈哈哈。😂
+
+## 用户
+
+那你的这个游戏设计的很不合理呀，坏人可以穿什么衣服呢？总不能说坏人自己说自己是平民，因为好人都是有自己的技能的，你如果说我是守密人，但是真的守密人使用技能，你也可以使用吗
+
+## ChatGPT
+
+你说得完全对！而且你指出的是一个非常关键的游戏设计漏洞。
+
+我之前设计的版本确实有问题：**坏人没有合理的身份伪装空间，好人的技能又会暴露身份机制，导致双方的信息和能力不对等。**
+
+比如：
+- 坏人说自己是守密人，真正的守密人使用技能后，坏人就露馅了。
+- 坏人说自己是情报员，真正的情报员查验记录后，也可能出现冲突。
+- 坏人没有自己的伪装技能，所谓心理战就很容易变成单纯撒谎。
+
+我们重新设计。这次我会从游戏机制上解决，而不是打补丁。
+
+# 🕵️《第四个人》2.0：四人隐藏身份版
+
+核心原则：
+
+**每个人都有一个公开身份职业，但只有阵营是秘密的。坏人也拥有完全相同的职业技能。**
+
+这样坏人就可以合理地说：「我是守密人」，而且真的能够使用守密人的技能。
+
+## 一、身份结构
+
+四个人各抽一张职业卡，再各抽一张阵营卡。
+
+### 职业卡（所有人随机抽取）
+
+<box gap={3}>
+  <row align=start gap={3}>
+    <AsyncImage query="fantasy royal investigator detective blue silver armor portrait" aspectRatio="3:4" maxWidth="104px"/>
+    <box flex="1" gap={1}>
+      **审判官**
+
+      每局一次，指定一名玩家回答一个是非问题，对方必须回答，但可以撒谎。
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align=start gap={3}>
+    <AsyncImage query="fantasy medieval intelligence spy hooded woman portrait" aspectRatio="3:4" maxWidth="104px"/>
+    <box flex="1" gap={1}>
+      **情报员**
+
+      每局一次，查看一名玩家上一轮的投票记录。
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align=start gap={3}>
+    <AsyncImage query="fantasy medieval keeper scholar blue robes portrait" aspectRatio="3:4" maxWidth="104px"/>
+    <box flex="1" gap={1}>
+      **守密人**
+
+      每局一次，封存一轮任务结果，延迟到下一轮讨论结束公布。
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align=start gap={3}>
+    <AsyncImage query="dark fantasy medieval assassin masked black cloak portrait" aspectRatio="3:4" maxWidth="104px"/>
+    <box flex="1" gap={1}>
+      **影子**
+
+      每局一次，秘密修改自己的投票记录（仅修改公开展示的记录，原始记录由游戏规则保留）。
+    </box>
+  </row>
+</box>
+
+职业卡是公开的，大家可以知道谁是什么职业。
+
+### 阵营卡
+
+只有两种：
+
+| 阵营 | 数量 | 目标 |
+|---|---:|---|
+| 正义阵营 | 3张 | 完成3次任务 |
+| 叛徒阵营 | 1张 | 破坏2次任务 |
+
+每个人只知道自己的阵营。
+
+因此：
+
+- 好人审判官和坏人审判官拥有一样的技能。
+- 好人情报员和坏人情报员拥有一样的技能。
+- 好人守密人和坏人守密人拥有一样的技能。
+- 好人影子和坏人影子拥有一样的技能。
+
+**坏人不需要冒充别的职业，只需要隐藏自己的阵营。**
+
+## 二、职业与阵营怎么分配？
+
+这里有一个关键点：不要把职业卡和阵营卡绑定。
+
+例如：
+
+<box border radius="lg" padding={3} gap={2}>
+  **示例：某一局的真实配置（仅供演示）**
+  | 玩家 | 职业 | 阵营 |
+  |---|---|---|
+  | INTJ | 审判官 | 好人 |
+  | ENTJ | 情报员 | 坏人 |
+  | ISFJ | 守密人 | 好人 |
+  | INTP | 影子 | 好人 |
+
+  <badge color="danger">ENTJ是叛徒</badge>
+
+  注意：实际游戏中不能提前公开这张表。
+</box>
+
+这样 ENTJ 可以堂堂正正地说自己是情报员，甚至使用情报员技能。
+
+其他人无法仅凭职业技能判断他的阵营。
+
+## 三、还有一个重要的规则：技能使用必须有记录
+
+每个人的技能每局只能用一次。
+
+使用时把自己的技能标记翻面，其他人只知道这个职业的技能已经使用，不会因为技能的使用而暴露阵营。
+
+坏人也完全遵守相同的规则。
+
+## 四、坏人究竟怎么赢？
+
+- 每轮两人执行任务。
+- 好人只能提交成功。
+- 坏人可以提交成功或失败。
+- 一张失败牌就让任务失败。
+- 好人累计成功3次获胜。
+- 坏人累计失败2次获胜。
+
+这样坏人可以故意连续提交成功，建立信任，再在关键时刻破坏任务。
+
+---
+
+## 五、我还想进一步完善一个问题
+
+其实四人局还有一个更深层的问题：
+
+**坏人只有一个，如果大家知道四个人分别是什么职业，坏人很容易成为唯一的怀疑对象。**
+
+所以我建议你们再加一条：
+
+职业卡公开，但阵营卡绝对保密；游戏结束前不能强制展示阵营卡。
+
+另外，我建议你们第一次先使用四种不同职业，第二次再随机重复职业，增加身份判断的复杂度。
+
+这样你们就真正有了一个可以互相伪装、互相质疑、利用真实技能建立信任的游戏。
+
+不过我想强调：这套2.0还需要进一步测试职业技能与任务规则的平衡，尤其是影子的投票能力。不能直接把它当成已经经过验证的成熟桌游规则。
+
+## 用户
+
+所以职业卡是审判官不一定是好的，也可以是坏的
+
+## ChatGPT
+
+对，完全正确！
+
+**职业卡和阵营卡是两套独立身份：**
+
+- **职业卡**：决定你有什么技能，公开给所有人看。
+- **阵营卡**：决定你属于哪一边，只有自己知道。
+
+所以，四个人可以这样分配：
+
+| 玩家 | 职业卡（公开） | 阵营卡（秘密） |
+|---|---|---|
+| A | 审判官 | 好人或坏人 |
+| B | 情报员 | 好人或坏人 |
+| C | 守密人 | 好人或坏人 |
+| D | 影子 | 好人或坏人 |
+
+阵营卡随机发放：**3张好人、1张坏人**。
+
+因此：
+- 审判官可能是好人，也可能是坏人。
+- 坏人也可能是情报员、守密人或影子。
+- 所有人都可以使用自己职业的技能，不会因为职业暴露而暴露阵营。
+
+这样就解决了之前“坏人冒充职业，导致技能冲突”的问题。
+
+**最重要的一条设计原则：职业决定能力，阵营决定胜负，两者不能绑定。**
+
+## 用户
+
+那能再展开讲一讲，这几个技能吗，另外可以给我做出这个游戏吗，到时候，我给别人发网址，别人就可以进入这个游戏，然后查看票型也很方便
+
+## ChatGPT
+
+可以，而且我建议把它做成一个真正能在手机上玩的**四人隐藏阵营推理游戏**：你创建房间，把网址发给另外三个人，大家输入昵称加入；游戏开始后，各自只能看到自己的秘密阵营，职业则公开。每轮的提案、赞成/反对票、任务结果和技能使用记录都能在页面里查看。
+
+先把技能设计严谨一点：我建议每个技能每局只能使用一次，而且技能不能凭空篡改已经发生的事实。
+
+## 一、四种职业技能的详细规则
+
+### 1. 审判官：质询
+
+<badge color="info">信息技能</badge>
+
+- 每局一次，可以指定一名玩家，向他提出一个关于本局游戏事实的是非问题。
+- 被质询者必须回答，但可以选择说真话或撒谎。
+- 例如：“你是不是坏人？”“你上一轮是不是投了反对票？”
+- 回答公开，其他玩家可以根据回答推理。
+
+**注意：**回答不具有强制真实性，所以审判官得到的是线索，不是确定情报。
+
+### 2. 情报员：秘密查票
+
+<badge color="info">调查技能</badge>
+
+- 每局一次，选择一名玩家。
+- 查看这名玩家在某一轮的真实投票：赞成还是反对。
+- 只有情报员本人能看到结果。
+- 被调查者不会收到通知。
+
+这样投票可以分为两种视图：公开显示每轮票数，例如“3赞成、1反对”；每个人的具体投票则秘密保存，供情报员调查。
+
+### 3. 守密人：延迟揭晓
+
+<badge color="info">信息控制技能</badge>
+
+- 每局一次，在任务结果即将公布时使用。
+- 本轮任务结果暂时不公开，下一轮讨论结束后再公布。
+- 任务执行者仍然知道自己提交了什么牌，但其他人暂时不知道最终结果。
+- 延迟期间，大家仍然可以讨论和投票。
+
+这样它不会改变任务结果，只是改变大家获得信息的时间。
+
+### 4. 影子：隐藏投票
+
+<badge color="info">伪装技能</badge>
+
+我建议不要再采用“修改投票记录”，因为那会破坏游戏记录的可信度。
+
+改成：
+
+- 每局一次，投票时可以选择隐藏自己的个人投票。
+- 其他人只看得到本轮赞成和反对的总数，看不到影子的具体选择。
+- 情报员仍然可以调查影子的真实投票。
+- 系统保留真实记录，不能被修改。
+
+这样四个职业各有特点：审判官制造口头信息，情报员获取秘密信息，守密人控制信息公开时机，影子保护自己的投票隐私。
+
+## 二、游戏网页我建议这样设计
+
+<box border radius="xl" gap={3} padding={3}>
+  <box gap={1}>
+    <title size="xl">第四个人</title>
+    <text color="secondary" size="xs">FOURTH PLAYER · 隐藏阵营推理游戏</text>
+    四人一局，三名忠诚者，一名叛徒。你能相信谁？
+  </box>
+  <divider color="subtle"/>
+  <title size="lg">房间大厅</title>
+  <row align="center" justify="between">
+    <text color="secondary" size="sm">房间号：A8K2Q</text>
+    <badge color="success">等待玩家加入</badge>
+  </row>
+  <row gap={2}>
+    {#each ["玩家 1","等待加入","等待加入","等待加入"] as p,i}
+      <box flex="1" background="surface-secondary" radius="md" padding={2} align="center" gap={1}>
+        <icon name={i===0?"user-check":"user"} size="xl" color={i===0?"success":"secondary"}/>
+        <text size="xs" weight="medium">{p}</text>
+      </box>
+    {/each}
+  </row>
+  <divider color="subtle"/>
+  <title size="lg">游戏中的页面</title>
+  - **我的身份**：私密显示阵营和技能。
+  - **玩家名单**：公开显示四个人的职业，不显示阵营。
+  - **任务提案**：队长选择任务执行者，其他人投赞成或反对。
+  - **投票记录**：显示赞成和反对总数；个人投票按规则保密。
+  - **任务结果**：执行者提交成功或失败，系统自动判定。
+  - **技能面板**：使用技能、查看剩余次数。
+  - **游戏日志**：记录每轮发生的事情，方便复盘。
+</box>
+
+## 三、怎么让别人通过网址加入？
+
+我建议采用这种流程：
+
+1. 你点击「创建房间」，系统生成一个房间链接。
+2. 你把链接发给另外三个人。
+3. 大家输入昵称加入房间。
+4. 四人到齐后，系统私密发放阵营卡，职业卡公开。
+5. 房主点击开始，游戏正式进行。
+6. 大家在自己的手机上操作，投票和结果实时同步。
+
+这里有一个技术上的区别：**仅做一个网页文件还不够**。要让四个人通过不同手机进入同一房间，并且实时同步投票、隐藏身份，需要有在线数据库和网页托管服务。我可以帮你制作游戏代码和部署步骤，但不能直接替你创建第三方账号或保证从这里生成一个永久公开网址。
+
+## 四、我先确认一个关键选择
+
+你希望最终做成哪一种？
+
+{@body const [mode,setMode] = DIL.useState("online")}
+{@body const [style,setStyle] = DIL.useState("dark")}
+<box border radius="lg" padding={3} gap={3}>
+  **游戏运行方式**
+  <radio-group direction="col" value={mode} onChange={setMode}>
+    <radio value="online">真正的在线联机版：四个人用不同手机、不同网络，通过网址进入同一个房间，实时同步。**推荐**</radio>
+    <radio value="local">单设备版：四个人轮流在同一台手机或电脑上操作。</radio>
+  </radio-group>
+  <divider color="subtle"/>
+  **网页视觉风格**
+  <radio-group direction="col" value={style} onChange={setStyle}>
+    <radio value="dark">暗黑悬疑风：黑底、红色警示、机密档案风格。</radio>
+    <radio value="minimal">简洁现代风：清晰、干净，重点突出投票和推理。</radio>
+  </radio-group>
+  <button block onClick={()=>GenUI.issueNewTurn("我选择"+(mode==="online"?"真正的在线联机版":"单设备版")+"，网页风格选择"+(style==="dark"?"暗黑悬疑风":"简洁现代风")+"。请开始制作游戏。")}>确定，开始制作</button>
+</box>
+
+我倾向于做在线联机版。这样你们跨年时，每个人拿自己的手机玩，秘密身份也不会被旁边的人不小心看到。
+
+## 用户
+
+我选择真正的在线联机版，网页风格选择暗黑悬疑风。请开始制作游戏。
+
+## 深度思考
+
+Проектирование MVP
+Спроектировали MVP
+
+## ChatGPT
+
+收到。我们就按 **「第四个人」在线联机版** 开始制作，采用暗黑悬疑风格。
+
+这次的目标不是做一个只能演示的网页，而是做一个四人可以分别用手机加入同一房间的游戏：
+
+- 房间创建、邀请码和邀请链接。
+- 四人实时加入、准备和开始游戏。
+- 职业公开、阵营私密。
+- 每轮队伍提案、秘密投票、任务牌提交。
+- 四种职业技能及使用次数管理。
+- 实时票型、任务进度和游戏日志。
+- 游戏结束后公布身份并复盘。
+
+有一点先说明：我可以制作完整的网页项目和部署所需配置，但要让它成为任何人都能访问的公开网址，还需要连接数据库并部署到托管平台；我不能在这里直接替你开通第三方服务或发布到你的账号。
+
+<row align="center" gap={3}>
+  <box background="surface-secondary" radius="lg" size="48px" align="center" justify="center">
+    <icon name="file-zip" size="2xl"/>
+  </box>
+  <box flex="1" gap={1}>
+    **第四个人 · 在线版项目初始包**
+    <text color="secondary" size="xs">网页界面、暗黑主题、前端交互框架、数据库结构草案和部署说明</text>
+    [下载游戏项目 ZIP](sandbox:/mnt/data/fourth-player-online-starter.zip)
+  </box>
+</row>
+
+### 当前完成情况
+
+<badge color="success">已完成</badge> 暗黑悬疑风网页框架、房间大厅、玩家列表、身份卡界面、游戏操作区、票型和任务进度展示框架。
+
+<badge color="warning">尚未完成</badge> 真正的在线游戏后端、私密身份发放、投票和任务结算 RPC、技能完整逻辑及部署。
+
+**这份是开发起始包，不是已经可以邀请朋友开局的成品。** 我特意没有把未实现的服务器操作伪装成可用功能，避免你们跨年时出现身份泄露、投票失效或游戏无法继续的问题。
+
+### 接下来最重要的一步
+
+需要完成服务器端游戏逻辑，尤其是：
+
+1. 安全地随机分配四种职业和 3 好 1 坏的阵营。
+2. 确保玩家只能读取自己的秘密身份。
+3. 投票只公开票数，不泄露个人投票。
+4. 让四种技能真正生效，并且每局只能使用一次。
+5. 自动处理任务胜负、轮次和最终身份揭晓。
+
+完成后再部署，才会得到可以真正分享给朋友的在线网址。
+
+## 用户
+
+这是什么，感觉做的很差，就不能做的更好一点吗？然后还有一个关于游戏机制的问题，感觉坏人很难赢，只要第一轮赢了，那么第二轮，只要还让好人继续这两个人就可以了，你觉得呢
+
+## 深度思考
+
+Проверяя механику
+Улучшая правила
+
+## ChatGPT
+
+你说得对。这次我得认真承认：**上一版做得确实不好，而且没有达到你要的“可以直接发给朋友玩的游戏”这个标准。**
+
+你要的是一个完整的在线桌游，不是一个套了暗黑皮肤的网页框架。我给你的压缩包里，数据库核心逻辑还没有完成，房间和游戏流程也不能真正完整运行。这一点是我交付得不合格。
+
+还有，你提出的坏人胜率问题，其实比网页美观更重要。我们应该先把游戏机制打磨好，再做正式网页。
+
+## 一、你发现的漏洞确实存在
+
+假设第一轮：
+
+- A、B 被选中执行任务。
+- 任务成功。
+- 大家认为 A、B 都值得信任。
+- 第二轮继续选择 A、B。
+
+如果之后大家始终让 A、B 执行任务，而坏人一直没有机会进入任务队伍，那么坏人确实可能完全没有发挥空间。
+
+不过有个关键细节：
+
+**任务成功不等于队伍里没有坏人。**
+
+坏人可以故意提交成功牌，伪装成好人。所以第一轮成功只能证明任务成功，不能证明 A、B 都是好人。
+
+但你说的核心问题依然成立：如果好人可以无限重复选择自己信任的两个人，坏人就可能被排除在任务之外。
+
+## 二、我建议重新设计任务人数
+
+不要每一轮都固定两个人。
+
+我建议四人局采用下面这个任务人数安排：
+
+<box border radius="lg" padding={3} gap={3}>
+  <title size="lg">五轮任务制度</title>
+  <text color="secondary" size="xs">FOUR PLAYER MISSION STRUCTURE</text>
+  {#each [{n:1,c:2,d:"小队任务，建立第一轮信息"},{n:2,c:3,d:"扩大任务队伍，不能继续只靠两个人"},{n:3,c:2,d:"重新缩小队伍，考验判断"},{n:4,c:3,d:"扩大队伍，增加坏人干预机会"},{n:5,c:3,d:"最终任务，决定胜负"}] as x}
+    <row align="center" gap={3}>
+      <box size="42px" radius="md" background="surface-secondary" align="center" justify="center">
+        **{x.n}**
+      </box>
+      <box flex="1" gap={1}>
+        **第 {x.n} 轮**
+        <text color="secondary" size="xs">{x.d}</text>
+      </box>
+      <badge color={x.c===3?"warning":"secondary"}>{x.c} 人执行</badge>
+    </row>
+  {/each}
+  <divider color="subtle"/>
+  <row justify="between">
+    **好人胜利条件**
+    <badge color="success">3 次任务成功</badge>
+  </row>
+  <row justify="between">
+    **坏人胜利条件**
+    <badge color="danger">2 次任务失败</badge>
+  </row>
+</box>
+
+这样设计有几个好处：
+
+1. 第一轮即使 A、B 成功，第二轮也必须加入第三个人。
+2. 坏人有更多机会进入任务队伍。
+3. 三人任务中只要坏人提交失败牌，任务就会失败。
+4. 好人不能一直依赖同一对搭档。
+
+**我还建议加一条规则：同一组完全相同的执行者不能连续执行两轮任务。**
+
+这能避免玩家简单地重复上一轮队伍。
+
+## 三、还要补充一个重要的投票规则
+
+每轮由队长提出执行者名单，四个人秘密投票。
+
+- 赞成票达到 3 票，队伍通过。
+- 赞成票不足 3 票，队伍被否决。
+- 每轮最多允许三次队伍提案。
+- 三次都没有通过，坏人获胜。
+
+这样坏人即使没进入任务队伍，也可以通过制造猜疑、分裂投票来影响游戏。
+
+## 四、网页我想重新做，而不是继续修补刚才那个框架
+
+我建议正式版应该有这些页面：
+
+<box border radius="2xl" clip gap={0}>
+  <box background="#090D14" theme="dark" padding={3} gap={3}>
+    <row align="center" justify="between">
+      <title color="#F0E8E8" size="xl">第四个人</title>
+      <badge color="danger">CLASSIFIED</badge>
+    </row>
+    <text color="#9BA6B5" size="xs">FOURTH PLAYER / SOCIAL DEDUCTION</text>
+    <title color="#F3EEEE" size="2xl">信任，是最危险的选择。</title>
+    <text color="#AAB3C0" size="xs">3 名忠诚者 · 1 名叛徒 · 4 种职业</text>
+    <box background="#171D28" radius="lg" padding={3} gap={2}>
+      <text color="#9BA6B5" size="xs">YOUR SECRET IDENTITY</text>
+      <title color="#F4EDED" size="2xl">审判官</title>
+      <badge color="danger">秘密阵营：叛徒</badge>
+      <divider color="#35404D"/>
+      <text color="#C8D0DA" size="sm">本局技能：质询一名玩家，观察他的回答。</text>
+    </box>
+    <grid columns={2} gap={2}>
+      <grid-item>
+        <box background="#171D28" radius="lg" padding={3}>
+          <text color="#9BA6B5" size="xs">任务成功</text>
+          <title color="#6BC79C" size="2xl">1 / 3</title>
+        </box>
+      </grid-item>
+      <grid-item>
+        <box background="#171D28" radius="lg" padding={3}>
+          <text color="#9BA6B5" size="xs">任务失败</text>
+          <title color="#E66A72" size="2xl">0 / 2</title>
+        </box>
+      </grid-item>
+    </grid>
+    <box background="#171D28" radius="lg" padding={3} gap={2}>
+      **第二轮 · 任务提案**
+      <text color="#9BA6B5" size="xs">队长选择 3 名执行者</text>
+      {#each ["玩家 A · 审判官","玩家 B · 情报员","玩家 C · 守密人","玩家 D · 影子"] as p,i}
+        <row align="center" justify="between">
+          <text color="#E2E6EB" size="sm">{p}</text>
+          <badge color={i<3?"success":"secondary"}>{i<3?"已选中":"未选择"}</badge>
+        </row>
+      {/each}
+      <box background="#A83B46" radius="md" padding={2} align="center">
+        <text color="#FFFFFF" weight="semibold" size="sm">提交任务队伍</text>
+      </box>
+    </box>
+  </box>
+  <box background="surface-secondary" padding={2}>
+    <caption>这是我建议的正式游戏界面方向示意，不是已经上线的游戏页面。</caption>
+  </box>
+</box>
+
+正式版还要有：
+- 房间大厅与邀请链接；
+- 每人独立的身份页面；
+- 私密投票和公开票型；
+- 队伍提案与任务牌；
+- 职业技能操作窗口；
+- 实时行动日志；
+- 结束后的身份揭晓和复盘。
+
+而且后台必须真正保证：玩家无法通过网页接口偷看其他人的阵营或秘密投票。
+
+---
+
+## 五、我想先确定一个会影响整个游戏平衡的规则
+
+四人局里，坏人只有一个。如果让坏人有太多破坏能力，好人又会觉得推理没有意义。
+
+我建议采用以下胜负机制：
+
+{@body const [rule,setRule] = DIL.useState("three")}
+<box border radius="lg" padding={3} gap={3}>
+  **坏人应该怎样获胜？**
+  <radio-group direction="col" value={rule} onChange={setRule}>
+    <radio value="three">
+      **方案 A：三次成功 / 两次失败（推荐作为测试版）**
+
+      好人累计 3 次成功获胜，坏人累计 2 次失败获胜。
+    </radio>
+    <radio value="five">
+      **方案 B：五轮任务结束后比较结果**
+
+      五轮结束后，好人成功次数多则好人赢；失败次数多则坏人赢。
+    </radio>
+    <radio value="reject">
+      **方案 C：任务失败或投票拖延都能获胜**
+
+      坏人可以靠破坏任务，也可以靠阻止队伍通过来获胜。
+    </radio>
+  </radio-group>
+  <button block onClick={()=>GenUI.issueNewTurn("我选择坏人胜负规则方案"+({three:"A：三次成功两次失败",five:"B：五轮比较结果",reject:"C：任务失败或投票拖延均可获胜"}[rule])+"。请据此完善四人游戏完整规则，并继续制作正式在线版。")}>确定这个规则</button>
+</box>
+
+我希望这次先把规则做成真正经得起四个人反复推敲的版本，再把它做成完整网页。毕竟你们跨年玩的时候，最扫兴的不是页面不够漂亮，而是玩到一半发现坏人根本没法赢。
+
+# 跨年活动建议
+
+- conversation_id: `6b30bf0e-5554-83e8-a4e1-f7e8b36600f2`
+- create_time: 1798356750.986501
+- update_time: 1798356779.865843
+- exported_at: 2026-12-27T07:36:56.008Z
+
+## 用户
+
+我们有intj，entj，isfj，intp，四个人，我们四个准备一起跨年，给我们一些建议好吗，从下午的一点到跨年，
+
+## ChatGPT
+
+你们这个组合好有意思！！😂
+
+**INTJ + ENTJ + ISFJ + INTP**，四个人一起跨年，我建议不要安排成普通的吃饭、逛街、看电影。你们可以把这一天设计成一场有主题、有游戏、有仪式感，又有一点点疯狂的「四人跨年特别企划」。
+
+我觉得你们适合：**前半天有趣、下午有活动、晚上有深度交流，最后一起迎接新年。**
+
+# 🎆 四人跨年计划：从下午1点到凌晨0点
+
+<AsyncImageGroup query={["aesthetic friends new year eve cozy party dinner table fairy lights","four friends playing board games cozy apartment night","friends rooftop city night new year celebration","aesthetic new year countdown sparklers celebration"]} aspectRatio="5:4" layout="bento-four"/>
+
+## 13:00–14:00｜集合 + 跨年开场
+
+主题：今天不做普通的自己。
+
+- 四个人集合，买好零食、饮料。
+- 每个人给今天取一个代号。
+- 每个人写下一个今年最难忘的瞬间。
+- 拍一张四人合照，作为今天的第一张照片。
+
+可以给四个人分配任务：
+
+| MBTI | 今日任务 |
+|---|---|
+| INTJ | 制定今日隐藏任务、规划流程 |
+| ENTJ | 担任活动主持人、控制节奏 |
+| ISFJ | 负责氛围、食物和照顾大家 |
+| INTP | 设计奇怪的问题和脑洞游戏 |
+
+当然，随时可以交换任务，不用被MBTI限制。
+
+## 14:00–16:00｜四人游戏挑战赛
+
+<AsyncImageGroup query={["friends playing funny party card games table","friends playing escape room puzzle together","friends playing board games at home","four friends laughing playing party games"]} aspectRatio="5:4"/>
+
+我推荐玩这几个：
+
+**游戏1：谁最有可能？**
+
+轮流提问，大家同时指向一个人。
+
+例如：
+- 谁最有可能突然辞职去环游世界？
+- 谁最有可能成为亿万富翁？
+- 谁最有可能偷偷计划一场完美的复仇？
+- 谁最有可能三天不回消息？
+- 谁最有可能在未来十年突然改变人生？
+- 谁最有可能表面冷静，内心已经想了100种可能？
+
+**游戏2：MBTI辩论赛**
+
+给你们一个题目，分成两组辩论。
+
+例如：
+- 爱情和事业哪个更重要？
+- 人到底能不能真正改变？
+- 如果可以预知未来，你愿意知道吗？
+- 友情中应该不应该无条件包容？
+
+INTJ和ENTJ可能会很有意思，INTP可能突然提出一个让所有人沉默的观点，ISFJ则可能把话题拉回现实。😂
+
+**游戏3：秘密任务**
+
+每个人抽取一个秘密任务，不能让其他人发现。
+
+例如：
+- 让某个人主动夸奖你。
+- 在聊天中自然地说出三个指定词语。
+- 让大家一起拍一张奇怪的照片。
+- 让某个人讲出一个童年秘密。
+
+## 16:00–18:00｜出去玩，制造一点新鲜感
+
+<AsyncImageGroup query={["four friends bowling alley fun night","friends arcade games neon lights","four friends pottery painting workshop","friends taking photobooth pictures"]} aspectRatio="5:4"/>
+
+这里可以选一个：
+
+- 🎳 保龄球：适合竞争型组合。
+- 🎮 游戏厅：玩赛车、抓娃娃、跳舞机。
+- 📸 拍大头贴：留下四个人的跨年纪念。
+- 🎨 DIY手工：陶艺、画画、做香薰。
+- 🔐 密室逃脱：看看四个人合作时到底有多混乱。
+
+我的建议是玩密室逃脱，尤其是推理类或者微恐怖类，四种性格碰到一起应该很有节目效果。
+
+## 18:00–20:00｜跨年晚餐
+
+<AsyncImage query="cozy elegant new year dinner party table four friends candles warm fairy lights food" aspectRatio="16:9"/>
+
+可以选择火锅、烧烤、日料，或者一起做饭。
+
+但我建议增加一个环节：
+
+**每个人必须回答三个问题：**
+
+1. 今年你最骄傲的一件事是什么？
+2. 今年你最遗憾的一件事是什么？
+3. 如果可以重新过一次今年，你会改变什么？
+
+不允许敷衍，必须认真回答。
+
+## 20:00–21:30｜MBTI深度聊天局
+
+这是我觉得你们四个人最值得玩的环节。
+
+<AsyncImage query="four friends cozy night conversation sitting around table warm ambient lighting aesthetic" aspectRatio="16:9"/>
+
+每个人轮流抽题，其他三个人也可以发表看法。
+
+我给你们准备一些稍微有深度的问题：
+
+**关于自己**
+- 你觉得自己最大的缺点是什么？
+- 你最害怕别人看穿你哪一面？
+- 你认为自己是一个容易被理解的人吗？
+- 你有没有一个从来没告诉过别人的梦想？
+
+**关于友情**
+- 你觉得我们四个人谁最了解你？
+- 你觉得四个人中谁和你的思维方式最不一样？
+- 如果未来我们四个人分散到不同国家，你觉得谁最可能主动维持联系？
+- 你觉得我们四个人最互补的地方是什么？
+
+**关于人生**
+- 如果不用考虑钱，你最想过什么生活？
+- 你愿意用十年的寿命交换一个愿望吗？
+- 你觉得人生应该追求稳定还是体验？
+- 你希望五年后的自己变成什么样？
+
+## 21:30–23:00｜疯狂环节：四人挑战之夜
+
+<AsyncImageGroup query={["friends karaoke singing together party colorful lights","friends playing just dance video game party","friends funny photo challenge indoor party","friends blind taste test snacks party"]} aspectRatio="5:4"/>
+
+不要一直聊天！这个时间应该活跃起来。
+
+推荐挑战：
+
+- 蒙眼猜零食。
+- 模仿其他三个人的说话方式。
+- 四个人一起拍一段短视频。
+- 每个人用一分钟推销一个最离谱的产品。
+- 真心话大冒险。
+- 每个人给另外三个人写一句评价，然后公开。
+
+## 23:00–23:50｜新年仪式感
+
+<AsyncImage query="new year journaling handwritten letters four friends candles aesthetic midnight celebration" aspectRatio="16:9"/>
+
+这个环节可以安静一点。
+
+每个人写两封信：
+
+**第一封：写给2026年的自己**
+
+- 今年我经历了什么？
+- 我想感谢自己什么？
+- 我想放下什么？
+
+**第二封：写给2027年的自己**
+
+- 明年我最想完成什么？
+- 我想成为怎样的人？
+- 我希望一年后的自己记住什么？
+
+四个人可以互相写一句祝福，然后一起收起来，明年跨年再打开。
+
+## 23:50–00:00｜十分钟倒计时！
+
+<AsyncImage query="four friends celebrating new year midnight fireworks city skyline champagne sparklers night" aspectRatio="16:9"/>
+
+- 23:50：准备饮料、零食、拍摄设备。
+- 23:55：四个人轮流说一句新年愿望。
+- 23:58：开始拍视频。
+- 23:59：一起倒数。
+- 00:00：拥抱、合照、祝福！
+
+---
+
+# 🧩 额外送你们：四人专属MBTI小游戏
+
+我还想给你们一个特别适合四个人的环节：
+
+**「如果我们四个人被困在一座荒岛上」**
+
+每个人必须选择自己的角色：
+
+- INTJ：负责制定逃生计划？
+- ENTJ：负责领导团队？
+- ISFJ：负责资源分配和照顾大家？
+- INTP：负责研究如何离开荒岛？
+
+然后增加几个条件：
+
+1. 只能带三件物品。
+2. 必须选一个人担任队长。
+3. 其中一个人其实隐藏了一个秘密。
+4. 你们只有24小时可以逃离。
+
+看看最后会不会因为意见不合而吵起来哈哈哈哈。
+
+---
+
+# 我想再帮你们把计划升级一下
+
+我想先确认一个重要问题：
+
+**你们四个人准备在哪里跨年？**
+
+{@body const [place,setPlace] = DIL.useState("在家 / Airbnb / 民宿")}
+{@body const [vibe,setVibe] = DIL.useState("好玩、搞笑、热闹，活动多一点")}
+{@body const [budget,setBudget] = DIL.useState("每人 $50–100")}
+{@body const [transport,setTransport] = DIL.useState("有车，可以出去玩")}
+<box border radius="2xl" padding={3} gap={3}>
+  **1. 跨年地点**
+  <radio-group direction="col" value={place} onChange={setPlace}>
+    <radio value="在家 / Airbnb / 民宿">在家 / Airbnb / 民宿</radio>
+    <radio value="酒店">酒店</radio>
+    <radio value="出去玩，城市内跑几个地方">出去玩，城市内跑几个地方</radio>
+    <radio value="还没决定">还没决定</radio>
+  </radio-group>
+  <divider color="subtle"/>
+  **2. 你们想要的氛围**
+  <radio-group direction="col" value={vibe} onChange={setVibe}>
+    <radio value="好玩、搞笑、热闹，活动多一点">好玩、搞笑、热闹，活动多一点</radio>
+    <radio value="高级、有氛围感、拍照好看">高级、有氛围感、拍照好看</radio>
+    <radio value="刺激、冒险、密室、挑战">刺激、冒险、密室、挑战</radio>
+    <radio value="深度聊天、走心、有仪式感">深度聊天、走心、有仪式感</radio>
+    <radio value="以上全部都想要">以上全部都想要</radio>
+  </radio-group>
+  <divider color="subtle"/>
+  **3. 每个人预算**
+  <radio-group direction="col" value={budget} onChange={setBudget}>
+    <radio value="每人 $20–50">$20–50</radio>
+    <radio value="每人 $50–100">$50–100</radio>
+    <radio value="每人 $100–200">$100–200</radio>
+    <radio value="预算不限">预算不限</radio>
+  </radio-group>
+  <divider color="subtle"/>
+  **4. 交通方式**
+  <radio-group direction="col" value={transport} onChange={setTransport}>
+    <radio value="有车，可以出去玩">有车，可以出去玩</radio>
+    <radio value="没有车，主要步行或打车">没有车，主要步行或打车</radio>
+    <radio value="想尽量待在一个地方">想尽量待在一个地方</radio>
+  </radio-group>
+  <button block onClick={()=>GenUI.issueNewTurn("请根据以下条件，为四个人制定12月31日13:00到1月1日00:00的详细跨年计划，包括活动、地点、时间和游戏："+place+"；氛围："+vibe+"；预算："+budget+"；交通："+transport+"。")}>生成我们的专属跨年计划</button>
+</box>
+
+我想让你们这次跨年不只是「四个人一起熬到十二点」，而是过完之后，四个人都会觉得：**今年最后一天真的过得很值得！** ❤️
