@@ -16,7 +16,7 @@ h1{font-size:24px;letter-spacing:2px}
 .btn{width:100%;padding:12px;border:none;border-radius:12px;background:#a83b46;color:#fff;font-size:15px;font-weight:700;cursor:pointer;margin-top:10px}
 .btn.sec{background:#263041}
 .btn:disabled{opacity:.45;cursor:not-allowed}
-input,select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c3749;background:#0f141d;color:#e8edf3;font-size:14px;margin-top:6px}
+input{width:100%;padding:10px;border-radius:10px;border:1px solid #2c3749;background:#0f141d;color:#e8edf3;font-size:14px;margin-top:6px}
 .badge{display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
 .red{background:#3a1c22;color:#ff7a86}
 .green{background:#153a2b;color:#6bc79c}
@@ -26,8 +26,6 @@ input,select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c3749
 .hidden{display:none}
 .title{font-size:16px;font-weight:700;margin-bottom:8px}
 .small{font-size:12px;color:#8b96a6}
-.opt{padding:9px;border-radius:10px;background:#0f141d;margin-top:6px;font-size:14px;cursor:pointer;border:1px solid #263041}
-.opt.on{border-color:#a83b46;background:#24151a}
 </style>
 </head>
 <body>
@@ -37,12 +35,11 @@ input,select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c3749
 
 <div id="lobby">
   <div class="card">
-    <div class="title">创建 / 加入</div>
-    <input id="name" placeholder="昵称">
+    <div class="title">创建 / 加入房间</div>
+    <input id="name" placeholder="你的昵称">
     <input id="code" placeholder="房间号（加入时填）">
     <button class="btn" onclick="createRoom()">创建房间</button>
     <button class="btn sec" onclick="joinRoom()">加入房间</button>
-    <div class="small" style="margin-top:8px">手机打开链接后输入昵称加入</div>
   </div>
 </div>
 
@@ -55,7 +52,7 @@ input,select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c3749
   </div>
 
   <div class="card hidden" id="idCard">
-    <div class="small">秘密身份</div>
+    <div class="small">你的秘密身份</div>
     <div class="title" id="myRole"></div>
     <div id="myFaction"></div>
     <div class="log" id="mySkill"></div>
@@ -74,7 +71,7 @@ input,select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c3749
 </div>
 <script>
 const SUPABASE_URL = "https://tyqvlowsckqyhmbuvbdmh.supabase.co";
-const SUPABASE_KEY = "粘贴你刚才复制的 sb_publishable_... 整串";
+const SUPABASE_KEY = "sb_publishable_5ybeXh8sE5qSbeH98s5bTg_8I2y3";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const ROLES=["审判官","情报员","守密人","影子"];
 const MISSIONS=[2,3,2,3,3];
@@ -83,53 +80,66 @@ localStorage.setItem("fp_id",me.id);
 const $=id=>document.getElementById(id);
 
 async function createRoom(){
- const n=$("name").value.trim(); if(!n)return alert("填昵称");
- const c=Math.random().toString(36).slice(2,6).toUpperCase();
- me.name=n;me.room=c;
- await sb.from("rooms").insert({id:c,state:{started:false,round:1,success:0,fail:0,leader:0,log:[]}});
- await join();
+  const n=$("name").value.trim(); if(!n)return alert("填昵称");
+  const c=Math.random().toString(36).slice(2,6).toUpperCase();
+  me.name=n; me.room=c;
+  await sb.from("rooms").insert({id:c,state:{started:false,round:1,success:0,fail:0,leader:0,log:[]}});
+  await join();
 }
 async function joinRoom(){
- const n=$("name").value.trim(), c=$("code").value.trim().toUpperCase();
- if(!n||!c)return alert("填昵称和房间号");
- me.name=n;me.room=c; await join();
+  const n=$("name").value.trim();
+  const c=($("code").value.trim()||new URLSearchParams(location.search).get("room")||"").toUpperCase();
+  if(!n||!c)return alert("填昵称和房间号");
+  me.name=n; me.room=c; await join();
 }
 async function join(){
- await sb.from("players").insert({id:me.id,room_id:me.room,name:me.name});
- $("lobby").classList.add("hidden");$("room").classList.remove("hidden");
- $("codeShow").textContent=me.room;
- $("share").textContent="链接："+location.origin+location.pathname+"?room="+me.room;
- sb.channel("r-"+me.room).on("postgres_changes",{event:"*",schema:"public",table:"players",filter:`room_id=eq.${me.room}`},refresh).on("postgres_changes",{event:"*",schema:"public",table:"rooms",filter:`id=eq.${me.room}`},refresh).subscribe();
- refresh();
+  const {data:exists}=await sb.from("players").select("*").eq("id",me.id);
+  if(!exists||exists.length===0){
+    await sb.from("players").insert({id:me.id,room_id:me.room,name:me.name});
+  }else{
+    await sb.from("players").update({name:me.name,room_id:me.room}).eq("id",me.id);
+  }
+  $("lobby").classList.add("hidden"); $("room").classList.remove("hidden");
+  $("codeShow").textContent=me.room;
+  $("share").textContent="链接："+location.origin+location.pathname+"?room="+me.room;
+  sb.channel("r-"+me.room)
+    .on("postgres_changes",{event:"*",schema:"public",table:"players",filter:`room_id=eq.${me.room}`},refresh)
+    .on("postgres_changes",{event:"*",schema:"public",table:"rooms",filter:`id=eq.${me.room}`},refresh)
+    .subscribe();
+  refresh();
 }
 async function refresh(){
- const {data:ps}=await sb.from("players").select("*").eq("room_id",me.room).order("created_at");
- const {data:rs}=await sb.from("rooms").select("*").eq("id",me.room);
- const r=rs&&rs[0]; if(!ps||!r)return;
- $("count").textContent=ps.length+"/4";
- $("players").innerHTML=ps.map(p=>`<div class="player"><span>${p.name}${p.id===me.id?"（你）":""}</span><span class="badge gray">${p.role||"待分配"}</span></div>`).join("");
- $("startBtn").disabled=ps.length!==4||r.state.started;
- if(r.state.started){
-  $("idCard").classList.remove("hidden");$("game").classList.remove("hidden");
-  const mine=ps.find(p=>p.id===me.id);
-  if(mine){$("myRole").textContent=mine.role;$("myFaction").innerHTML=mine.faction==="bad"?'<span class="badge red">叛徒</span>':'<span class="badge green">忠诚者</span>';$("mySkill").textContent=skillText(mine.role);}
-  renderGame(ps,r.state);
- }
+  const {data:ps}=await sb.from("players").select("*").eq("room_id",me.room).order("created_at");
+  const {data:rs}=await sb.from("rooms").select("*").eq("id",me.room);
+  const r=rs&&rs[0]; if(!ps||!r)return;
+  $("count").textContent=ps.length+"/4";
+  $("players").innerHTML=ps.map(p=>`<div class="player"><span>${p.name}${p.id===me.id?"（你）":""}</span><span class="badge gray">${p.role||"待分配"}</span></div>`).join("");
+  $("startBtn").disabled=ps.length!==4||r.state.started;
+  if(r.state.started){
+    $("idCard").classList.remove("hidden"); $("game").classList.remove("hidden");
+    const mine=ps.find(p=>p.id===me.id);
+    if(mine){
+      $("myRole").textContent=mine.role;
+      $("myFaction").innerHTML=mine.faction==="bad"?'<span class="badge red">叛徒</span>':'<span class="badge green">忠诚者</span>';
+      $("mySkill").textContent=skillText(mine.role);
+    }
+    renderGame(ps,r.state);
+  }
 }
 function skillText(x){return {"审判官":"每局一次：指定一人回答一个是非问题，对方必须回答但可撒谎。","情报员":"每局一次：秘密查看一人上一轮真实投票。","守密人":"每局一次：封存一轮任务结果，下一轮讨论后公布。","影子":"每局一次：投票时可隐藏自己的个人投票，只显示总票数。"}[x]||""}
 async function start(){
- const {data:ps}=await sb.from("players").select("*").eq("room_id",me.room);
- if(ps.length!==4)return;
- const sh=[...ps].sort(()=>Math.random()-.5); const bad=Math.floor(Math.random()*4);
- for(let i=0;i<4;i++)await sb.from("players").update({role:ROLES[i],faction:i===bad?"bad":"good"}).eq("id",sh[i].id);
- await sb.from("rooms").update({state:{started:true,round:1,success:0,fail:0,leader:0,log:["开始"]}}).eq("id",me.room);
+  const {data:ps}=await sb.from("players").select("*").eq("room_id",me.room);
+  if(ps.length!==4)return;
+  const sh=[...ps].sort(()=>Math.random()-.5); const bad=Math.floor(Math.random()*4);
+  for(let i=0;i<4;i++)await sb.from("players").update({role:ROLES[i],faction:i===bad?"bad":"good"}).eq("id",sh[i].id);
+  await sb.from("rooms").update({state:{started:true,round:1,success:0,fail:0,leader:0,log:["开始"]}}).eq("id",me.room);
 }
 function renderGame(ps,s){
- const m=MISSIONS[s.round-1]||2;
- $("round").textContent=`第${s.round}轮 · 需${m}人`;
- $("leader").textContent="队长："+(ps[s.leader%4]||{}).name;
- $("score").textContent=`成功 ${s.success}/3 · 失败 ${s.fail}/2`;
- $("glog").textContent=(s.log||[]).slice(-6).join("\n");
+  const m=MISSIONS[s.round-1]||2;
+  $("round").textContent=`第${s.round}轮 · 需${m}人`;
+  $("leader").textContent="队长："+(ps[s.leader%4]||{}).name;
+  $("score").textContent=`成功 ${s.success}/3 · 失败 ${s.fail}/2`;
+  $("glog").textContent=(s.log||[]).slice(-6).join("\n");
 }
 </script>
 </body>
