@@ -78,7 +78,7 @@ input,select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--l
 </div>
 
 <script>
-const SUPABASE_URL = "https://tyqvlowsckqyhmbuvbdmh.supabase.co";
+const SUPABASE_URL = "https://supabase-proxy.1132265367.workers.dev";
 const SUPABASE_KEY = "sb_publishable_5ybeXh8sE5qSbmH98s5bTg_8I2y3mCZ";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -106,8 +106,7 @@ async function createRoom(){
       poisonTarget:null, poisonDone:false, voteChangeUsed:false,
       brainwashed:null, brainwashDone:false,
       vetoUsed:false, psychUsed:false, infoUsed:false, keeperUsed:false,
-      psych:null, veto:null, voteChange:null, reveal:null,
-      infoHistory:{}
+      psych:null, veto:null, voteChange:null, reveal:null, infoHistory:{}
     }
   });
   if(error) return alert("创建房间失败："+error.message);
@@ -361,7 +360,6 @@ async function checkVotes(){
   const s = (await getRoom()).state;
   if(Object.keys(s.votes).length < 4) return;
 
-  // 心理师
   if(s.psych && s.psych.target && s.psych.value){
     if(s.veto && s.veto.target === s.psych.target){
       // 审判官优先，心理师失效
@@ -370,7 +368,6 @@ async function checkVotes(){
     }
   }
 
-  // 叛徒票型改变
   if(s.voteChange && s.voteChange.target && s.voteChange.value && !s.voteChangeUsed){
     s.votes[s.voteChange.target] = s.voteChange.value;
     s.voteChangeUsed = true;
