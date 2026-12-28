@@ -3,35 +3,40 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>第四个人</title>
+<title>THE FOURTH · 第四个人 v2.0</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
+:root{--bg:#070b14;--panel:rgba(18,28,48,.78);--line:rgba(90,180,255,.18);--cyan:#5be7ff;--gold:#ffd36e;--purple:#7c5cff;--green:#2fd37a;--red:#ff5c6c;--text:#eaf4ff;--muted:#8ea4c2}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#090d14;color:#e8edf3;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:14px}
-.app{max-width:560px;margin:0 auto}
-h1{font-size:24px;letter-spacing:2px}
-.sub{color:#8b96a6;font-size:12px;margin-bottom:14px}
-.card{background:#151b26;border:1px solid #263041;border-radius:14px;padding:14px;margin-bottom:12px}
+body{min-height:100vh;background:radial-gradient(circle at 20% 0%,#162a55 0%,var(--bg) 55%),radial-gradient(circle at 80% 100%,#2a1650 0%,transparent 55%);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:14px}
+.app{max-width:640px;margin:0 auto}
+h1{font-size:24px;letter-spacing:4px;background:linear-gradient(90deg,var(--cyan),var(--purple),var(--gold));-webkit-background-clip:text;color:transparent}
+.sub{color:var(--muted);font-size:12px;margin:4px 0 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.btn{width:100%;padding:12px;border:none;border-radius:12px;background:#a83b46;color:#fff;font-size:15px;font-weight:700;cursor:pointer;margin-top:10px}
-.btn.sec{background:#263041}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-input{width:100%;padding:10px;border-radius:10px;border:1px solid #2c3749;background:#0f141d;color:#e8edf3;font-size:14px;margin-top:6px}
-.badge{display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
-.red{background:#3a1c22;color:#ff7a86}
-.green{background:#153a2b;color:#6bc79c}
-.gray{background:#222b3a;color:#9ba6b5}
-.player{padding:9px;border-radius:10px;background:#0f141d;margin-top:6px;font-size:14px;display:flex;justify-content:space-between;align-items:center}
-.log{font-size:12px;color:#9ba6b5;margin-top:6px;line-height:1.6;white-space:pre-wrap}
+.title{font-size:16px;font-weight:700;color:#fff;margin-bottom:8px}
+.small{font-size:12px;color:var(--muted)}
+.btn{width:100%;padding:12px;border:none;border-radius:12px;background:linear-gradient(90deg,var(--purple),#a14bff);color:#fff;font-size:15px;font-weight:700;cursor:pointer;margin-top:8px}
+.btn.sec{background:rgba(255,255,255,.06);border:1px solid var(--line)}
+.btn.green{background:linear-gradient(90deg,#1d9a5a,var(--green))}
+.btn.red{background:linear-gradient(90deg,#a8323f,var(--red))}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+input,select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:rgba(5,10,20,.7);color:var(--text);font-size:14px;margin-top:6px}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700}
+.redb{background:rgba(255,92,108,.15);color:var(--red)}
+.greenb{background:rgba(47,211,122,.15);color:var(--green)}
+.grayb{background:rgba(255,255,255,.08);color:var(--muted)}
+.player{padding:10px;border-radius:12px;background:rgba(5,10,20,.55);margin-top:6px;font-size:14px;display:flex;justify-content:space-between;align-items:center;border:1px solid rgba(90,180,255,.08)}
+.log{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.6;white-space:pre-wrap}
 .hidden{display:none}
-.title{font-size:16px;font-weight:700;margin-bottom:8px}
-.small{font-size:12px;color:#8b96a6}
+.opt{padding:9px;border-radius:10px;background:rgba(5,10,20,.55);margin-top:6px;font-size:14px;cursor:pointer;border:1px solid var(--line)}
+.opt.on{border-color:var(--cyan);background:rgba(91,231,255,.1)}
 </style>
 </head>
 <body>
 <div class="app">
-<h1>第四个人</h1>
-<div class="sub">3 忠诚者 · 1 叛徒 · 4 职业</div>
+<h1>THE FOURTH</h1>
+<div class="sub">第四个人 v2.0 · 3 忠诚者 · 1 叛徒 · 4 职业</div>
 
 <div id="lobby">
   <div class="card">
@@ -45,7 +50,7 @@ input{width:100%;padding:10px;border-radius:10px;border:1px solid #2c3749;backgr
 
 <div id="room" class="hidden">
   <div class="card">
-    <div class="row"><div class="title">房间 <span id="codeShow"></span></div><span class="badge gray" id="count">0/4</span></div>
+    <div class="row"><div class="title">房间 <span id="codeShow"></span></div><span class="badge grayb" id="count">0/4</span></div>
     <div id="players"></div>
     <button class="btn" id="startBtn" onclick="start()">开始游戏（4人）</button>
     <div class="small" id="share"></div>
@@ -56,10 +61,12 @@ input{width:100%;padding:10px;border-radius:10px;border:1px solid #2c3749;backgr
     <div class="title" id="myRole"></div>
     <div id="myFaction"></div>
     <div class="log" id="mySkill"></div>
+    <div class="log" id="myAbility"></div>
+    <div class="log" id="myStatus"></div>
   </div>
 
   <div class="card hidden" id="game">
-    <div class="row"><div class="title" id="round"></div><span class="badge gray" id="leader"></span></div>
+    <div class="row"><div class="title" id="round"></div><span class="badge grayb" id="leader"></span></div>
     <div class="log" id="score"></div>
     <div id="proposal"></div>
     <div id="vote"></div>
@@ -75,15 +82,14 @@ const SUPABASE_URL = "https://tyqvlowsckqyhmbuvbdmh.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5ybeXh8sE5qSbmH98s5bTg_8I2y3mCZ";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const ROLES = ["审判官","情报员","守密人","影子"];
+const ROLES = ["审判官","情报员","守密人","心理师"];
 const MISSIONS = [2,3,2,3,3];
+const BAD_ABILITIES = ["poison","votechange","none","brainwash"];
 
-let me = {
-  id: localStorage.getItem("fp_id") || crypto.randomUUID(),
-  name: "",
-  room: ""
-};
+let me = { id: localStorage.getItem("fp_id") || crypto.randomUUID(), name: "", room: "" };
 localStorage.setItem("fp_id", me.id);
+let selectedTeam = [];
+let skillInfo = "";
 
 const $ = id => document.getElementById(id);
 
@@ -91,15 +97,20 @@ async function createRoom(){
   const n = $("name").value.trim();
   if(!n) return alert("先填昵称");
   const c = Math.random().toString(36).slice(2,6).toUpperCase();
-  me.name = n;
-  me.room = c;
-
+  me.name = n; me.room = c;
   const { error } = await sb.from("rooms").insert({
     id: c,
-    state: { started:false, round:1, success:0, fail:0, leader:0, log:[] }
+    state: {
+      started:false, phase:"lobby", round:1, success:0, fail:0, leader:0,
+      rejected:0, log:[], team:[], votes:{}, mission:{},
+      poisonTarget:null, poisonDone:false, voteChangeUsed:false,
+      brainwashed:null, brainwashDone:false,
+      vetoUsed:false, psychUsed:false, infoUsed:false, keeperUsed:false,
+      psych:null, veto:null, voteChange:null, reveal:null,
+      infoHistory:{}
+    }
   });
   if(error) return alert("创建房间失败："+error.message);
-
   await joinRoomInternal();
 }
 
@@ -108,121 +119,373 @@ async function joinRoom(){
   const c = ($("code").value.trim() || new URLSearchParams(location.search).get("room") || "").toUpperCase();
   if(!n) return alert("先填昵称");
   if(!c) return alert("填房间号");
-
-  me.name = n;
-  me.room = c;
-
+  me.name = n; me.room = c;
   const { data:room } = await sb.from("rooms").select("*").eq("id", c);
   if(!room || room.length===0) return alert("房间不存在");
-
   await joinRoomInternal();
 }
 
 async function joinRoomInternal(){
   const { data:existing } = await sb.from("players").select("*").eq("id", me.id);
-
   if(!existing || existing.length===0){
-    const { error } = await sb.from("players").insert({
-      id: me.id,
-      room_id: me.room,
-      name: me.name
-    });
+    const { error } = await sb.from("players").insert({ id: me.id, room_id: me.room, name: me.name });
     if(error) return alert("加入失败："+error.message);
   } else {
-    await sb.from("players").update({
-      name: me.name,
-      room_id: me.room
-    }).eq("id", me.id);
+    await sb.from("players").update({ name: me.name, room_id: me.room }).eq("id", me.id);
   }
-
   $("lobby").classList.add("hidden");
   $("room").classList.remove("hidden");
   $("codeShow").textContent = me.room;
   $("share").textContent = "链接：" + location.origin + location.pathname + "?room=" + me.room;
-
   sb.channel("r-"+me.room)
     .on("postgres_changes",{event:"*",schema:"public",table:"players",filter:`room_id=eq.${me.room}`}, refresh)
     .on("postgres_changes",{event:"*",schema:"public",table:"rooms",filter:`id=eq.${me.room}`}, refresh)
     .subscribe();
-
   refresh();
 }
 
+async function getRoom(){ const {data}=await sb.from("rooms").select("*").eq("id",me.room); return data&&data[0]; }
+async function getPlayers(){ const {data}=await sb.from("players").select("*").eq("room_id",me.room).order("created_at"); return data||[]; }
+async function updateRoom(state){ await sb.from("rooms").update({state}).eq("id",me.room); }
+
 async function refresh(){
-  const { data:ps, error:pe } = await sb.from("players")
-    .select("*")
-    .eq("room_id", me.room)
-    .order("created_at");
-
-  const { data:rs, error:re } = await sb.from("rooms")
-    .select("*")
-    .eq("id", me.room);
-
-  if(pe) return alert("读取玩家失败："+pe.message);
-  if(re) return alert("读取房间失败："+re.message);
-
-  const r = rs && rs[0];
-  if(!ps || !r) return;
-
+  const ps = await getPlayers();
+  const r = await getRoom();
+  if(!ps.length || !r) return;
   $("count").textContent = ps.length + "/4";
-
   $("players").innerHTML = ps.map(p =>
-    `<div class="player"><span>${p.name}${p.id===me.id?"（你）":""}</span><span class="badge gray">${p.role||"待分配"}</span></div>`
+    `<div class="player"><span>${p.name}${p.id===me.id?"（你）":""}</span><span class="badge grayb">${p.role||"待分配"}</span></div>`
   ).join("");
-
   $("startBtn").disabled = ps.length !== 4 || r.state.started;
+  if(!r.state.started) return;
 
-  if(r.state.started){
-    $("idCard").classList.remove("hidden");
-    $("game").classList.remove("hidden");
-
-    const mine = ps.find(p => p.id === me.id);
-    if(mine){
-      $("myRole").textContent = mine.role;
-      $("myFaction").innerHTML = mine.faction === "bad"
-        ? '<span class="badge red">叛徒</span>'
-        : '<span class="badge green">忠诚者</span>';
-      $("mySkill").textContent = skillText(mine.role);
-    }
-
-    renderGame(ps, r.state);
+  $("idCard").classList.remove("hidden");
+  $("game").classList.remove("hidden");
+  const mine = ps.find(p => p.id === me.id);
+  if(mine){
+    $("myRole").textContent = mine.role;
+    $("myFaction").innerHTML = mine.faction === "bad"
+      ? '<span class="badge redb">叛徒</span>'
+      : '<span class="badge greenb">忠诚者</span>';
+    $("mySkill").textContent = skillText(mine.role);
+    $("myAbility").textContent = mine.faction === "bad"
+      ? abilityText(mine.ability)
+      : "";
+    $("myStatus").textContent = r.state.brainwashed === me.id
+      ? "你已被洗脑：阵营转为坏人，组队投票只能赞成，进入任务房间必须执行。"
+      : "";
   }
+  renderGame(ps, r.state, mine);
 }
 
 function skillText(x){
   return {
-    "审判官":"每局一次：指定一人回答一个是非问题，对方必须回答但可撒谎。",
-    "情报员":"每局一次：秘密查看一人上一轮真实投票。",
-    "守密人":"每局一次：封存一轮任务结果，下一轮讨论后公布。",
-    "影子":"每局一次：投票时可隐藏自己的个人投票，只显示总票数。"
+    "审判官":"每局一次：队伍刚通过时，可宣布本次提案作废，由下一位玩家任车长重新组队；秘密选择一名玩家并决定其投票结果（赞成/反对）。第一次投票作废且不公开个人票。",
+    "情报员":"每局一次：秘密查看一名玩家某一轮已经结束的队伍投票结果，仅自己可见。",
+    "守密人":"每局一次：秘密选择一名玩家，获得其通过职业技能实际获得的信息；目标未获得信息则窃取失败。",
+    "心理师":"每局一次：在审判官之前秘密选择一名玩家并决定其本轮投赞成或反对；目标最终上车则投票被改为指定选项，未上车则技能失败。"
+  }[x] || "";
+}
+
+function abilityText(x){
+  return {
+    "poison":"叛徒技能：毒药。游戏开始前秘密选择一名玩家下毒；被中毒者通过职业技能获得的信息为错误信息。",
+    "votechange":"叛徒技能：票型改变。一次秘密改变任意一名玩家投票结果的机会（赞成↔反对）。",
+    "none":"叛徒技能：空。本轮没有额外叛徒能力。",
+    "brainwash":"叛徒技能：洗脑。游戏开始前秘密选择一名玩家进行洗脑，该玩家转为坏人阵营，知道自己被洗脑；组队投票只能赞成，进入任务房间必须投执行。"
   }[x] || "";
 }
 
 async function start(){
-  const { data:ps } = await sb.from("players").select("*").eq("room_id", me.room);
-  if(!ps || ps.length !== 4) return alert("必须正好4人");
-
+  const ps = await getPlayers();
+  if(ps.length !== 4) return alert("必须正好4人");
   const sh = [...ps].sort(()=>Math.random()-.5);
   const bad = Math.floor(Math.random()*4);
+  const ability = BAD_ABILITIES[Math.floor(Math.random()*4)];
 
   for(let i=0;i<4;i++){
     await sb.from("players").update({
       role: ROLES[i],
-      faction: i===bad ? "bad" : "good"
+      faction: i===bad ? "bad" : "good",
+      ability: i===bad ? ability : null
     }).eq("id", sh[i].id);
   }
 
-  await sb.from("rooms").update({
-    state: { started:true, round:1, success:0, fail:0, leader:0, log:["游戏开始"] }
-  }).eq("id", me.room);
+  await updateRoom({
+    started:true, phase:"proposal", round:1, success:0, fail:0, leader:0,
+    rejected:0, log:["游戏开始"], team:[], votes:{}, mission:{},
+    poisonTarget:null, poisonDone:false, voteChangeUsed:false,
+    brainwashed:null, brainwashDone:false,
+    vetoUsed:false, psychUsed:false, infoUsed:false, keeperUsed:false,
+    psych:null, veto:null, voteChange:null, reveal:null, infoHistory:{}
+  });
 }
 
-function renderGame(ps, s){
+function renderGame(ps, s, mine){
   const m = MISSIONS[s.round-1] || 2;
   $("round").textContent = `第${s.round}轮 · 需${m}人`;
   $("leader").textContent = "队长：" + (ps[s.leader%4]||{}).name;
-  $("score").textContent = `成功 ${s.success}/3 · 失败 ${s.fail}/2`;
-  $("glog").textContent = (s.log||[]).slice(-6).join("\n");
+  $("score").textContent = `成功 ${s.success}/3 · 失败 ${s.fail}/3 · 否决 ${s.rejected}/5 · 阶段：${s.phase}`;
+  $("glog").textContent = (s.log||[]).slice(-8).join("\n");
+
+  const leaderId = (ps[s.leader%4]||{}).id;
+  const isLeader = leaderId === me.id;
+  const brainwashed = s.brainwashed === me.id;
+
+  if(s.phase === "proposal"){
+    let html = `<div class="title">队长提案 · 选择 ${m} 人</div>`;
+    const team = selectedTeam.length ? selectedTeam : (s.team || []);
+    ps.forEach(p => {
+      const on = team.includes(p.id);
+      html += `<div class="opt ${on?"on":""}" onclick="toggleTeam('${p.id}',${m})">${p.name} ${p.role}${p.id===me.id?"（你）":""}</div>`;
+    });
+    if(isLeader) html += `<button class="btn" onclick="submitProposal(${m})">提交提案</button>`;
+    else html += `<div class="small">等待队长提案…</div>`;
+    $("proposal").innerHTML = html;
+    $("vote").innerHTML = "";
+    $("mission").innerHTML = "";
+    $("skill").innerHTML = skillPanel(ps, s, mine);
+    return;
+  }
+
+  if(s.phase === "vote"){
+    const teamNames = (s.team||[]).map(id => (ps.find(p=>p.id===id)||{}).name).join(" + ");
+    let html = `<div class="title">投票 · 队伍：${teamNames}</div>`;
+    if(s.votes && s.votes[me.id] === undefined){
+      if(brainwashed){
+        html += `<div class="small">你已被洗脑：只能投赞成。</div>`;
+        html += `<button class="btn green" onclick="castVote('yes')">赞成</button>`;
+      } else {
+        html += `<button class="btn green" onclick="castVote('yes')">赞成</button>`;
+        html += `<button class="btn red" onclick="castVote('no')">反对</button>`;
+      }
+    } else {
+      html += `<div class="small">你已投票，等待其他人…</div>`;
+    }
+    $("vote").innerHTML = html;
+    $("mission").innerHTML = "";
+    $("skill").innerHTML = skillPanel(ps, s, mine);
+    return;
+  }
+
+  if(s.phase === "mission"){
+    const inTeam = (s.team||[]).includes(me.id);
+    let html = `<div class="title">任务房间</div>`;
+    if(inTeam){
+      if(s.mission && s.mission[me.id] !== undefined){
+        html += `<div class="small">你已提交，等待其他执行者…</div>`;
+      } else {
+        if(brainwashed){
+          html += `<div class="small">你已被洗脑：必须投执行。</div>`;
+          html += `<button class="btn green" onclick="submitMission('ok')">执行</button>`;
+        } else {
+          html += `<button class="btn green" onclick="submitMission('ok')">执行</button>`;
+          if(mine && mine.faction === "bad") html += `<button class="btn red" onclick="submitMission('fail')">不执行</button>`;
+        }
+      }
+    } else {
+      html += `<div class="small">你不在任务队伍中，等待执行者提交…</div>`;
+    }
+    $("mission").innerHTML = html;
+    $("skill").innerHTML = skillPanel(ps, s, mine);
+    return;
+  }
+
+  if(s.phase === "end"){
+    let html = `<div class="title">游戏结束</div>`;
+    if(s.reveal){
+      html += `<div class="log">${s.reveal.map(r=>`${r.name}：${r.role} / ${r.faction==="bad"?"叛徒":"忠诚者"}`).join("\n")}</div>`;
+    }
+    html += `<button class="btn" onclick="newGame()">再来一局</button>`;
+    $("mission").innerHTML = html;
+    $("skill").innerHTML = "";
+    return;
+  }
+}
+
+function skillPanel(ps, s, mine){
+  if(!mine) return "";
+  const used = {
+    "审判官": s.vetoUsed,
+    "情报员": s.infoUsed,
+    "守密人": s.keeperUsed,
+    "心理师": s.psychUsed
+  }[mine.role];
+
+  let html = `<div class="title">职业：${mine.role}</div>`;
+  if(used) html += `<div class="small">技能已使用</div>`;
+  else if(mine.role === "审判官"){
+    html += `<div class="small">队伍刚通过时可用，强制作废并由下一位队长重提。</div>`;
+    if(s.phase === "vote") html += `<button class="btn sec" onclick="useVeto()">发动审判官</button>`;
+  } else if(mine.role === "情报员"){
+    html += `<div class="small">查看一名玩家上一轮投票。</div>`;
+    if(s.round > 1) html += `<button class="btn sec" onclick="useInfo()">发动情报员</button>`;
+  } else if(mine.role === "守密人"){
+    html += `<div class="small">窃取一名玩家本局获得的信息。</div>`;
+    html += `<button class="btn sec" onclick="useKeeper()">发动守密人</button>`;
+  } else if(mine.role === "心理师"){
+    html += `<div class="small">投票前操控一名玩家本轮投票。</div>`;
+    if(s.phase === "vote") html += `<button class="btn sec" onclick="usePsych()">发动心理师</button>`;
+  }
+  if(skillInfo) html += `<div class="log">${skillInfo}</div>`;
+  return html;
+}
+
+function toggleTeam(id, m){
+  const idx = selectedTeam.indexOf(id);
+  if(idx >= 0) selectedTeam.splice(idx,1);
+  else if(selectedTeam.length < m) selectedTeam.push(id);
+  refresh();
+}
+
+async function submitProposal(m){
+  if(selectedTeam.length !== m) return alert("人数不对");
+  const s = (await getRoom()).state;
+  s.team = [...selectedTeam];
+  s.phase = "vote";
+  s.votes = {};
+  s.log.push(`第${s.round}轮提案：${s.team.length}人`);
+  await updateRoom(s);
+}
+
+async function castVote(v){
+  const s = (await getRoom()).state;
+  if(s.brainwashed === me.id) v = "yes";
+  s.votes[me.id] = v;
+  await updateRoom(s);
+  await checkVotes();
+}
+
+async function checkVotes(){
+  const ps = await getPlayers();
+  const s = (await getRoom()).state;
+  if(Object.keys(s.votes).length < 4) return;
+
+  // 心理师
+  if(s.psych && s.psych.target && s.psych.value){
+    if(s.veto && s.veto.target === s.psych.target){
+      // 审判官优先，心理师失效
+    } else {
+      s.votes[s.psych.target] = s.psych.value;
+    }
+  }
+
+  // 叛徒票型改变
+  if(s.voteChange && s.voteChange.target && s.voteChange.value && !s.voteChangeUsed){
+    s.votes[s.voteChange.target] = s.voteChange.value;
+    s.voteChangeUsed = true;
+  }
+
+  const yes = Object.values(s.votes).filter(v=>v==="yes").length;
+  if(yes >= 3){
+    s.phase = "mission";
+    s.mission = {};
+    s.log.push(`提案通过（${yes}赞成）`);
+  } else {
+    s.rejected++;
+    s.leader = (s.leader+1)%4;
+    if(s.rejected >= 5){ s.phase="end"; s.reveal = buildReveal(ps); s.log.push("连续5次否决，叛徒获胜"); }
+    else { s.phase="proposal"; s.team=[]; s.log.push("提案否决，换队长"); }
+  }
+  await updateRoom(s);
+}
+
+async function submitMission(result){
+  const ps = await getPlayers();
+  const s = (await getRoom()).state;
+  const mine = ps.find(p=>p.id===me.id);
+
+  if(s.brainwashed === me.id) result = "ok";
+  if(mine.faction !== "bad" && s.brainwashed !== me.id) result = "ok";
+
+  s.mission[me.id] = result;
+  await updateRoom(s);
+  await checkMission();
+}
+
+async function checkMission(){
+  const ps = await getPlayers();
+  const s = (await getRoom()).state;
+  if(Object.keys(s.mission).length < s.team.length) return;
+  const fail = Object.values(s.mission).filter(v=>v==="fail").length;
+  if(fail > 0){ s.fail++; s.log.push(`第${s.round}轮任务失败`); }
+  else { s.success++; s.log.push(`第${s.round}轮任务成功`); }
+
+  if(s.success >= 3){ s.phase="end"; s.reveal = buildReveal(ps); s.log.push("好人获胜"); }
+  else if(s.fail >= 3){ s.phase="end"; s.reveal = buildReveal(ps); s.log.push("叛徒获胜"); }
+  else {
+    s.round++;
+    s.leader = (s.leader+1)%4;
+    s.phase = "proposal";
+    s.team = []; s.votes = {}; s.mission = {};
+  }
+  await updateRoom(s);
+}
+
+async function useVeto(){
+  const s = (await getRoom()).state;
+  if(s.vetoUsed) return alert("已使用");
+  const targetId = prompt("选择要被操控投票的玩家ID：");
+  if(!targetId) return;
+  const val = prompt("决定其投票：yes 或 no");
+  s.vetoUsed = true;
+  s.veto = { target: targetId, value: val };
+  s.phase = "proposal";
+  s.leader = (s.leader+1)%4;
+  s.team = []; s.votes = {};
+  s.psych = null;
+  s.log.push("审判官发动：本次提案作废，换队长重提");
+  await updateRoom(s);
+}
+
+async function useInfo(){
+  const s = (await getRoom()).state;
+  const targetId = prompt("输入要查看的玩家ID：");
+  if(!targetId) return;
+  const poisoned = s.poisonTarget === me.id && !s.poisonDone;
+  const fake = poisoned ? (Math.random()<0.5 ? "yes" : "no") : (s.infoHistory[targetId] || "未知");
+  s.infoUsed = true;
+  s.infoHistory[me.id] = fake;
+  if(s.poisonTarget === me.id) s.poisonDone = true;
+  skillInfo = `情报结果：${fake}`;
+  await updateRoom(s);
+  refresh();
+}
+
+async function useKeeper(){
+  const s = (await getRoom()).state;
+  const targetId = prompt("输入要窃取信息的玩家ID：");
+  if(!targetId) return;
+  s.keeperUsed = true;
+  const targetInfo = s.infoHistory?.[targetId] || "目标没有获得信息";
+  skillInfo = `窃取结果：${targetInfo}`;
+  await updateRoom(s);
+  refresh();
+}
+
+async function usePsych(){
+  const s = (await getRoom()).state;
+  const targetId = prompt("选择要操控的玩家ID：");
+  if(!targetId) return;
+  const val = prompt("让其投：yes 或 no");
+  s.psychUsed = true;
+  s.psych = { target: targetId, value: val };
+  s.log.push("心理师已行动");
+  await updateRoom(s);
+}
+
+function buildReveal(ps){
+  return ps.map(p=>({name:p.name, role:p.role, faction:p.faction}));
+}
+
+async function newGame(){
+  const s = (await getRoom()).state;
+  s.started = false; s.phase="lobby"; s.round=1; s.success=0; s.fail=0;
+  s.leader=0; s.rejected=0; s.log=[]; s.team=[]; s.votes={}; s.mission={};
+  s.reveal=null; s.vetoUsed=false; s.psychUsed=false; s.infoUsed=false; s.keeperUsed=false;
+  s.poisonTarget=null; s.poisonDone=false; s.voteChangeUsed=false;
+  s.brainwashed=null; s.brainwashDone=false; s.psych=null; s.veto=null; s.voteChange=null;
+  await updateRoom(s);
 }
 
 (function init(){
